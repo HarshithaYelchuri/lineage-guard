@@ -89,6 +89,14 @@ def apply_fixes(report: ImpactReport, sql_of: dict[str, str]) -> dict[str, str]:
     return edited
 
 
+def preview(site: FixSite, sql: str) -> tuple[str | None, str | None]:
+    """The line a site points at, and the same line with the suggested edit made."""
+    if not site.line:
+        return None, None
+    line = lambda text: text.splitlines()[site.line - 1].strip()  # noqa: E731
+    return line(sql), line(sql[: site.start] + site.suggestion + sql[site.end + 1 :]) if site.suggestion else None
+
+
 def _site(ref: Ref, change: Change, confidence: Confidence, path: str | None) -> FixSite:
     if ref.clause is Clause.SET_OP:
         return FixSite(ref.model, path, ref.line, ref.col, ref.clause, confidence,

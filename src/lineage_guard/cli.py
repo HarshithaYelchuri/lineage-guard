@@ -1,4 +1,4 @@
-"""Command line: lineage-guard build | impact | check | bench | scale."""
+"""Command line: lineage-guard build | impact | check | serve | bench | scale."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from dataclasses import asdict
 
 from .diff import CheckResult, check
 from .graph import LineageGraph, build
-from .impact import analyze
+from .impact import analyze, preview
 from .loaders import load_dbt, load_sql_dir
 from .model import Change, Confidence, FixSite, ImpactReport, Project
 
@@ -31,6 +31,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("base", help="the project as it is on the main branch")
     p.add_argument("head", help="the project with the proposed change")
     p.add_argument("--github", action="store_true", help="also print GitHub Actions annotations")
+
+    p = commands.add_parser("serve", help="open the explorer: the graph, and what a change would break")
+    p.add_argument("project")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
 
     p = commands.add_parser("bench", help="score every strategy against DuckDB on every column change")
     p.add_argument("project", nargs="?", help="a plain SQL project directory")
@@ -55,6 +60,13 @@ def main(argv: list[str] | None = None) -> int:
                 m = measure(size)
                 print(f"| {m['columns']:,} | {m['models']:,} | {m['refs']:,} | {m['build_s']:.1f} s "
                       f"| {m['p50_ms']:.2f} ms | {m['p95_ms']:.2f} ms | {m['p99_ms']:.2f} ms |", flush=True)
+            return 0
+        if args.command == "serve":
+            import uvicorn  # the web extra; the rest of the tool does not need it
+
+            from .web import create_app
+
+            uvicorn.run(create_app(args.project), host=args.host, port=args.port)
             return 0
         if args.command == "check":
             head = build(load_sql_dir(args.head))
@@ -162,11 +174,8 @@ def _site_rows(sites: list[FixSite], graph: LineageGraph) -> list[str]:
     for site in sites:
         where = f"{site.path or site.model}:{site.line}:{site.col}" if site.line else (site.path or site.model)
         rows.append(f"{where}  {site.reason}")
-        if site.line:
-            sql = graph.project.relations[site.model].sql
-            rows.append(f"    - {_line(sql, site.line)}")
-            if site.suggestion:
-                rows.append(f"    + {_line(sql[: site.start] + site.suggestion + sql[site.end + 1 :], site.line)}")
+        before, after = preview(site, graph.project.relations[site.model].sql)
+        rows.extend(f"    {sign} {line}" for sign, line in (("-", before), ("+", after)) if line is not None)
     return rows
 
 
@@ -182,10 +191,6 @@ def _render_check(result: CheckResult, head: LineageGraph) -> str:
     if not result.findings:
         out.extend(["", "Nothing is left broken."])
     return "\n".join(out)
-
-
-def _line(sql: str, number: int) -> str:
-    return sql.splitlines()[number - 1].strip()
 
 
 if __name__ == "__main__":

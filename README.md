@@ -58,6 +58,11 @@ $ echo $?
 
 Fix those three lines and it prints `Nothing is left broken.` and exits 0.
 
+And as a page: `lineage-guard serve demo/banking` draws the project, and clicking a column shows
+what a drop or a rename would do.
+
+![The explorer showing a rename of loans.status](docs/explorer.png)
+
 ## How it works
 
 ```mermaid
@@ -209,8 +214,12 @@ uv run lineage-guard build  demo/banking
 uv run lineage-guard impact demo/banking loans.outstanding_amt --rename outstanding_amount
 uv run lineage-guard impact demo/banking loans.status            # a drop
 uv run lineage-guard check  path/to/base/project path/to/changed/project
+uv run lineage-guard serve  demo/banking                         # then open http://127.0.0.1:8000
 uv run pytest
 ```
+
+`serve` needs the web extra (`uv sync --extra web`, or the dev group that `uv sync` installs).
+The API behind the page is two calls, `GET /api/project` and `GET /api/impact`, documented at `/api/docs`.
 
 In GitHub Actions, check the base branch out next to the pull request and add `--github` to get
 an annotation on each line. `.github/workflows/ci.yml` does this for the demo warehouse:
@@ -253,7 +262,8 @@ src/lineage_guard/
   impact.py     break propagation
   diff.py       the pull request check: what changed between two versions, what is left broken
   loaders.py    plain SQL directory, dbt manifest
-  cli.py        build, impact, check, bench, scale
+  web.py        the explorer's API (FastAPI); explorer.html is the page, plain JavaScript and SVG
+  cli.py        build, impact, check, serve, bench, scale
   bench/        DuckDB judge, baseline strategies, runner, generated projects
 demo/banking/   fictional loan-risk warehouse
 docs/           design documents
@@ -262,5 +272,5 @@ docs/           design documents
 ## Not built yet
 
 - The pull request check for dbt projects. It reads plain SQL projects today; dbt projects work with `bench` only.
-- A web explorer and an API.
+- A hosted copy of the explorer. It runs locally today.
 - Type-change and logic-change advisories.

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LineageGuard</title>
+<style>
+  :root {
+    --ink: #1c2430; --muted: #6b7684; --line: #d9dee5; --paper: #ffffff; --wash: #f5f7fa;
+    --changed: #2563eb; --fix: #d92d20; --hand: #e8590c; --carry: #b7791f; --blocked: #7a8594; --risk: #9333ea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; color: var(--ink); background: var(--wash); }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 12px 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; }
+  header span { color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 410px; height: calc(100vh - 49px); }
+  #canvas { overflow: auto; padding: 16px; }
+  #side { overflow: auto; background: var(--paper); border-left: 1px solid var(--line); padding: 16px 18px 40px; }
+
+  svg { display: block; height: auto; }
+  svg text { font: 12px system-ui, "Segoe UI", sans-serif; fill: var(--ink); pointer-events: none; }
+  .wire { fill: none; stroke: #c3cad4; stroke-width: 1.2; }
+  .wire.hot { stroke: var(--ink); stroke-width: 1.8; }
+  .node rect { fill: var(--paper); stroke: #aab3bf; stroke-width: 1.2; cursor: pointer; }
+  .node.table rect { fill: #eef2f7; }
+  .node.report rect { stroke-dasharray: 4 3; cursor: default; }
+  .node.picked rect { stroke: var(--ink); stroke-width: 2.4; }
+  .dim .node:not(.hit) { opacity: .32; }
+  .dim .wire:not(.hot) { opacity: .25; }
+  .node.changed rect { fill: #dbe7ff; stroke: var(--changed); stroke-width: 2.4; }
+  .node.fix rect { fill: #fde4e1; stroke: var(--fix); stroke-width: 2.4; }
+  .node.hand rect { fill: #ffe8d9; stroke: var(--hand); stroke-width: 2.4; }
+  .node.carry rect { fill: #fdf1d3; stroke: var(--carry); stroke-width: 2; }
+  .node.blocked rect { fill: #e9ecf0; stroke: var(--blocked); stroke-width: 2; }
+  .node.risk rect { fill: #f3e6ff; stroke: var(--risk); stroke-width: 2; }
+  .layer-title { fill: var(--muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+
+  h2 { font-size: 15px; margin: 0 0 2px; }
+  .kind { color: var(--muted); margin-bottom: 12px; }
+  .hint { color: var(--muted); margin-top: 30px; }
+  .cols { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 16px; }
+  .cols button { font: 12px ui-monospace, Consolas, monospace; padding: 3px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--wash); cursor: pointer; }
+  .cols button.on { background: var(--changed); border-color: var(--changed); color: #fff; }
+  .ask { display: flex; gap: 8px; align-items: center; padding: 10px; background: var(--wash); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 16px; }
+  .ask input { flex: 1; min-width: 0; font: 13px ui-monospace, Consolas, monospace; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
+  .ask button { padding: 5px 12px; border: 1px solid var(--ink); border-radius: 6px; background: var(--paper); cursor: pointer; font-weight: 600; }
+  .ask button.on { background: var(--ink); color: #fff; }
+
+  .verdict { font-weight: 600; margin: 4px 0 14px; }
+  section { margin-bottom: 18px; }
+  section h3 { display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; margin: 0 0 6px; }
+  section h3 i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  section p { margin: 0 0 6px; color: var(--muted); }
+  .site { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+  .site .where { padding: 6px 10px; font: 12px ui-monospace, Consolas, monospace; background: var(--wash); border-bottom: 1px solid var(--line); }
+  .site .why { padding: 6px 10px 2px; color: var(--muted); font-size: 12.5px; }
+  .site pre { margin: 0; padding: 3px 10px; font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+  .site pre.old { background: #fdeceb; }
+  .site pre.new { background: #e6f6ea; }
+  .site pre:last-child { padding-bottom: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips span { font: 12px ui-monospace, Consolas, monospace; padding: 2px 8px; border-radius: 10px; background: var(--wash); border: 1px solid var(--line); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; padding: 0 4px 12px; color: var(--muted); font-size: 12px; }
+  .legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; margin-right: 5px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<header><h1>LineageGuard</h1><span id="summary">loading</span></header>
+<main>
+  <div id="canvas">
+    <div class="legend">
+      <span><i style="background:var(--changed)"></i>the change</span>
+      <span><i style="background:var(--fix)"></i>must fix</span>
+      <span><i style="background:var(--hand)"></i>check by hand</span>
+      <span><i style="background:var(--carry)"></i>passes through</span>
+      <span><i style="background:var(--blocked)"></i>blocked until fixed</span>
+      <span><i style="background:var(--risk)"></i>report at risk</span>
+    </div>
+    <div id="graph"></div>
+  </div>
+  <aside id="side"></aside>
+</main>
+<script>
+const W = 152, H = 30, GAP_X = 48, GAP_Y = 14, TOP = 26;
+const state = { project: null, nodes: new Map(), picked: null, column: null, rename: "", report: null };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const short = (name) => name.split(".").pop();
+
+async function start() {
+  state.project = await (await fetch("api/project")).json();
+  const { relations, exposures } = state.project;
+  const models = relations.filter((r) => r.kind === "model").length;
+  document.getElementById("summary").textContent =
+    `${relations.length - models} tables, ${models} models, ${Object.keys(exposures).length} reports`;
+  layout();
+  const [target, rename] = decodeURIComponent(location.hash.slice(1)).split("=");
+  const dot = target.lastIndexOf(".");
+  if (dot > 0 && state.nodes.has(target.slice(0, dot))) {
+    state.picked = target.slice(0, dot);
+    await ask(target.slice(dot + 1), rename || "");
+  } else {
+    render();
+  }
+}
+
+// Left to right: a relation sits one column right of its furthest parent. Reports come last.
+function layout() {
+  const { relations, exposures } = state.project;
+  const nodes = state.nodes;
+  for (const r of relations) nodes.set(r.name, { ...r, kids: [] });
+  const depth = (n) => n.depth ?? (n.depth = n.parents.length ? 1 + Math.max(...n.parents.map((p) => depth(nodes.get(p)))) : 0);
+  let last = 0;
+  for (const n of nodes.values()) last = Math.max(last, depth(n));
+  for (const [name, reads] of Object.entries(exposures))
+    nodes.set("report:" + name, { name: "report:" + name, label: name, kind: "report", parents: reads, depth: last + 1, kids: [] });
+  for (const n of nodes.values()) for (const p of n.parents) nodes.get(p).kids.push(n.name);
+
+  const layers = [];
+  for (const n of nodes.values()) (layers[n.depth] ??= []).push(n);
+  layers.forEach((layer, i) => {
+    const middle = (n) => n.parents.reduce((sum, p) => sum + nodes.get(p).row, 0) / (n.parents.length || 1);
+    layer.sort((a, b) => (i ? middle(a) - middle(b) : 0) || a.name.localeCompare(b.name));
+    layer.forEach((n, row) => { n.row = row; n.x = i * (W + GAP_X); });
+  });
+  const tallest = Math.max(...layers.map((l) => l.length));
+  for (const layer of layers)  // centre each column, so wires run level where they can
+    for (const n of layer) n.y = TOP + (n.row + (tallest - layer.length) / 2) * (H + GAP_Y);
+  state.size = [layers.length * (W + GAP_X) - GAP_X + 2, TOP + tallest * (H + GAP_Y)];
+  state.titles = layers.map((layer, i) => (layer[0].kind === "report" ? "reports" : i === 0 ? "tables" : i === 1 ? "models" : ""));
+}
+
+function marks() {
+  const marks = new Map(), r = state.report;
+  if (!r) return marks;
+  for (const m of r.blocked) marks.set(m, "blocked");
+  for (const [m] of r.pass_through) marks.set(m, "carry");
+  for (const m of r.possibly_broken) marks.set(m, "hand");
+  for (const m of r.broken) marks.set(m, "fix");
+  for (const e of r.exposures) marks.set("report:" + e, "risk");
+  marks.set(r.change.relation, "changed");
+  return marks;
+}
+
+function render() {
+  const hit = marks(), nodes = [...state.nodes.values()];
+  const wires = nodes.flatMap((n) => n.parents.map((p) => {
+    const a = state.nodes.get(p), x1 = a.x + W, y1 = a.y + H / 2, x2 = n.x, y2 = n.y + H / 2, bend = GAP_X / 2;
+    const hot = hit.has(p) && hit.has(n.name);
+    return `<path class="wire${hot ? " hot" : ""}" d="M${x1} ${y1} C${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}"/>`;
+  }));
+  const titles = state.titles.map((title, i) => `<text class="layer-title" x="${i * (W + GAP_X)}" y="12">${title}</text>`);
+  const boxes = nodes.map((n) => {
+    const cls = ["node", n.kind, hit.get(n.name) || "", hit.has(n.name) ? "hit" : "", n.name === state.picked ? "picked" : ""].join(" ");
+    const label = n.label || short(n.name);
+    return `<g class="${cls}" data-name="${esc(n.name)}" transform="translate(${n.x} ${n.y})">
+      <rect width="${W}" height="${H}" rx="${n.kind === "report" ? 15 : 6}"/>
+      <text x="${W / 2}" y="${H / 2 + 4}" text-anchor="middle">${esc(label.length > 23 ? label.slice(0, 22) + "…" : label)}</text></g>`;
+  });
+  const [w, h] = state.size;
+  document.getElementById("graph").innerHTML =
+    `<svg viewBox="-1 0 ${w} ${h}" style="width:min(100%, ${w}px); min-width:${Math.round(w * 0.75)}px" class="${state.report ? "dim" : ""}">${wires.join("")}${titles.join("")}${boxes.join("")}</svg>`;
+  for (const g of document.querySelectorAll(".node:not(.report)"))
+    g.addEventListener("click", () => { Object.assign(state, { picked: g.dataset.name, column: null, report: null }); history.replaceState(null, "", " "); render(); });
+  side();
+}
+
+function side() {
+  const el = document.getElementById("side"), n = state.nodes.get(state.picked);
+  if (!n) {
+    el.innerHTML = `<h2>What breaks if a column changes?</h2><p class="hint">Pick a table or a model on the left, then one of its columns.</p>`;
+    return;
+  }
+  const columns = n.columns
+    ? `<div class="cols">${n.columns.map((c) => `<button data-col="${esc(c)}" class="${c === state.column ? "on" : ""}">${esc(c)}</button>`).join("")}</div>`
+    : `<p class="hint">This model's SQL could not be read, so its columns are unknown.</p>`;
+  const asking = state.column
+    ? `<div class="ask"><button id="drop" class="${state.report && !state.report.change.new_name ? "on" : ""}">Drop</button>
+         <span>or rename to</span><input id="new" value="${esc(state.rename)}" placeholder="new_name" spellcheck="false">
+         <button id="rename" class="${state.report?.change.new_name ? "on" : ""}">Rename</button></div>`
+    : "";
+  el.innerHTML = `<h2>${esc(short(n.name))}</h2><div class="kind">${n.kind}${n.path ? " · " + esc(n.path) : ""}</div>${columns}${asking}${findings()}`;
+  for (const b of el.querySelectorAll(".cols button")) b.addEventListener("click", () => ask(b.dataset.col, ""));
+  el.querySelector("#drop")?.addEventListener("click", () => ask(state.column, ""));
+  const go = () => { const v = el.querySelector("#new").value.trim(); if (v) ask(state.column, v); };
+  el.querySelector("#rename")?.addEventListener("click", go);
+  el.querySelector("#new")?.addEventListener("keydown", (e) => e.key === "Enter" && go());
+}
+
+function findings() {
+  const r = state.report;
+  if (!r) return state.column ? "" : `<p class="hint">Pick a column to see what depends on it.</p>`;
+  const part = (color, title, note, body) => body ? `<section><h3><i style="background:var(--${color})"></i>${title}</h3>${note ? `<p>${note}</p>` : ""}${body}</section>` : "";
+  const sites = (confidence) => r.must_fix.filter((s) => s.confidence === confidence).map((s) => `
+    <div class="site"><div class="where">${esc(s.path || s.model)}${s.line ? `:${s.line}:${s.col}` : ""}</div>
+      <div class="why">${esc(s.reason)}</div>
+      ${s.before != null ? `<pre class="old">- ${esc(s.before)}</pre>` : ""}${s.after != null ? `<pre class="new">+ ${esc(s.after)}</pre>` : ""}</div>`).join("");
+  const chips = (items) => items.length ? `<div class="chips">${items.map((i) => `<span>${esc(i)}</span>`).join("")}</div>` : "";
+  const what = r.change.new_name ? `Rename to ${esc(r.change.new_name)}` : "Drop";
+  const count = r.broken.length;
+  return `<div class="verdict">${what}: ${count ? `${count} model${count > 1 ? "s" : ""} stop${count > 1 ? "" : "s"} building` : "nothing stops building"}</div>` +
+    part("fix", "Must fix", "", sites("certain")) +
+    part("hand", "Check by hand", "Behind SQL that could not be read.", sites("possible")) +
+    part("carry", "Passes through", "A star carries the change on. No edit here, but the output column changes.", chips(r.pass_through.map(([m, c]) => `${short(m)}.${c}`))) +
+    part("blocked", "Blocked until fixed", "No edit needed. They build again once their parents do.", chips(r.blocked.map(short))) +
+    part("risk", "Reports at risk", "", chips(r.exposures));
+}
+
+async function ask(column, rename) {
+  const query = new URLSearchParams({ relation: state.picked, column });
+  if (rename) query.set("rename", rename);
+  const response = await fetch("api/impact?" + query);
+  Object.assign(state, { column, rename, report: response.ok ? await response.json() : null });
+  history.replaceState(null, "", `#${state.picked}.${column}${rename ? "=" + rename : ""}`);
+  render();
+}
+
+start();
+</script>
+</body>
+</html>
