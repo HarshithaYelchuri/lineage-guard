@@ -1,4 +1,4 @@
-"""Command line: lineage-guard build | impact."""
+"""Command line: lineage-guard build | impact | bench."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from dataclasses import asdict
 
 from .graph import LineageGraph, build
 from .impact import analyze
-from .loaders import load_sql_dir
-from .model import Change, Confidence, ImpactReport
+from .loaders import load_dbt, load_sql_dir
+from .model import Change, Confidence, ImpactReport, Project
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,8 +26,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--rename", metavar="NEW_NAME", help="rename the column instead of dropping it")
     p.add_argument("--json", action="store_true", help="print the report as JSON")
 
+    p = commands.add_parser("bench", help="score every strategy against DuckDB on every column change")
+    p.add_argument("project", nargs="?", help="a plain SQL project directory")
+    p.add_argument("--dbt", nargs=2, metavar=("MANIFEST", "DUCKDB_FILE"), help="a dbt project built into DuckDB")
+    p.add_argument("--name", help="title for the results table")
+    p.add_argument("--limit", type=int, help="score only the first N column changes")
+    p.add_argument("--json", metavar="FILE", help="also write the raw counts here")
+
     args = parser.parse_args(argv)
     try:
+        if args.command == "bench":
+            return _bench(args)
         graph = build(load_sql_dir(args.project))
         if args.command == "build":
             print(_summary(graph))
@@ -38,6 +47,43 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    return 0
+
+
+def _bench(args: argparse.Namespace) -> int:
+    from .bench import strategies as s  # needs duckdb, which the rest of the tool does not
+    from .bench.oracle import Judge, open_dbt, open_sql_dir
+    from .bench.runner import run
+
+    if bool(args.project) == bool(args.dbt):
+        raise ValueError("give either a project directory or --dbt MANIFEST DUCKDB_FILE")
+
+    def load() -> Project:
+        return load_dbt(*args.dbt) if args.dbt else load_sql_dir(args.project)
+
+    project = load()
+    graph = build(project)
+    blind = build(load(), share_model_columns=False)
+    judge = Judge(project, open_dbt(project, args.dbt[1]) if args.dbt else open_sql_dir(args.project))
+    strategies = {
+        "Grep": s.grep(graph),
+        "Table-level": s.table_level(graph),
+        "sqlglot lineage, out of the box": s.SqlglotLineage(project, full_catalog=False),
+        "sqlglot lineage, best case": s.SqlglotLineage(project, full_catalog=True),
+        "sqlglot lineage, best case, direct readers only": s.SqlglotLineage(project, full_catalog=True, direct_only=True),
+        "Column graph, counting POSSIBLE": s.column_graph(graph, count_possible=True),
+        "Column graph, no cross-file stars": s.column_graph(blind),
+        "Column graph, no WHERE and JOIN refs": s.ablated(graph, s.select_refs_only),
+        "Column graph, no star carrying": s.ablated(graph, stars=False),
+    }
+    results = run(args.name or (args.project or args.dbt[0]), graph, judge, strategies, args.limit)
+    print(_summary(graph), "", results.table(), sep="\n")
+    if judge.unbuildable:
+        print("\nLeft out:", ", ".join(sorted(judge.unbuildable)))
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as out:
+            json.dump(asdict(results) | {"latency_ms": None, "p50_ms": results.percentile(50),
+                                         "p95_ms": results.percentile(95), "p99_ms": results.percentile(99)}, out, indent=2)
     return 0
 
 

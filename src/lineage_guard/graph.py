@@ -10,8 +10,12 @@ from .model import Edge, Project, Ref, Relation, StarRole
 from .resolver import Catalog, resolve
 
 
-def build(project: Project) -> LineageGraph:
-    """Fill in each model's columns, refs and edges, then index them."""
+def build(project: Project, share_model_columns: bool = True) -> LineageGraph:
+    """Fill in each model's columns, refs and edges, then index them.
+
+    `share_model_columns=False` hides each model's columns from its readers, so stars cannot be
+    expanded across files. The benchmark uses it to measure what that expansion is worth.
+    """
     catalog = Catalog(project.dialect)
     for relation in project.relations.values():
         if not relation.is_model:
@@ -27,7 +31,7 @@ def build(project: Project) -> LineageGraph:
             continue
         model.columns, model.refs, model.edges = found.columns, found.refs, found.edges
         model.parents, model.blind_stars, model.unresolved = found.parents, found.blind_stars, found.unresolved
-        catalog.add(model.name, found.columns)
+        catalog.add(model.name, found.columns if share_model_columns else None)
 
     for name, columns in catalog.columns.items():  # tables that models read but nobody declared
         project.relations.setdefault(name, Relation(name, columns))

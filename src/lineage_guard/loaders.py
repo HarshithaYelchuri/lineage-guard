@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -39,6 +40,54 @@ def load_sql_dir(root: str | Path, dialect: str = "duckdb") -> Project:
     if exposures.exists():
         for entry in (yaml.safe_load(exposures.read_text(encoding="utf-8")) or {}).get("exposures", []):
             project.exposures[entry["name"]] = [d.lower() for d in entry.get("depends_on", [])]
+    return project
+
+
+def load_dbt(manifest: str | Path, built_db: str | Path, dialect: str = "duckdb") -> Project:
+    """A dbt project that has been built into a DuckDB file.
+
+    Models come from the manifest's compiled SQL. Seeds, sources and anything else without SQL
+    are plain tables, and their columns are read from the database. Line numbers in findings
+    refer to the compiled SQL.
+    """
+    import duckdb  # only this loader needs it
+
+    nodes = json.loads(Path(manifest).read_text(encoding="utf-8"))
+    nodes = {**nodes["nodes"], **nodes["sources"], **{k: v for k, v in nodes.get("exposures", {}).items()}}
+    con = duckdb.connect(str(built_db), read_only=True)
+    in_db: dict[str, list[str]] = {}
+    for catalog, schema, table, column in con.execute(
+        "select table_catalog, table_schema, table_name, column_name from information_schema.columns order by ordinal_position"
+    ).fetchall():
+        in_db.setdefault(f"{catalog}.{schema}.{table}".lower(), []).append(column.lower())
+    con.close()
+
+    def key(node: dict) -> str | None:
+        name = node.get("relation_name")
+        return name.replace('"', "").lower() if name else None
+
+    def relations_behind(unique_id: str) -> list[str]:
+        """A parent's relation, or its own parents when it has none (an ephemeral model is inlined as a CTE)."""
+        node = nodes.get(unique_id)
+        if node is None:
+            return []
+        if key(node):
+            return [key(node)]
+        return [k for parent in node["depends_on"]["nodes"] for k in relations_behind(parent)]
+
+    project = Project(dialect=dialect)
+    for unique_id, node in nodes.items():
+        name = key(node)
+        if node["resource_type"] == "exposure":
+            project.exposures[node["name"]] = [k for d in node["depends_on"]["nodes"] for k in relations_behind(d)]
+        elif name and node["resource_type"] in ("model", "seed", "snapshot", "source"):
+            is_sql_model = node["resource_type"] == "model" and node.get("language", "sql") == "sql" and node.get("compiled_code")
+            if is_sql_model and name in in_db:
+                parents = [k for d in node["depends_on"]["nodes"] for k in relations_behind(d)]
+                project.relations[name] = Relation(name, sql=node["compiled_code"], path=node["original_file_path"],
+                                                   parents=list(dict.fromkeys(parents)))
+            else:
+                project.relations[name] = Relation(name, in_db.get(name))
     return project
 
 
