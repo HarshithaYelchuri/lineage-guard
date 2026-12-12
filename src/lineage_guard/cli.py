@@ -1,4 +1,4 @@
-"""Command line: lineage-guard build | impact | bench."""
+"""Command line: lineage-guard build | impact | bench | scale."""
 
 from __future__ import annotations
 
@@ -33,10 +33,23 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limit", type=int, help="score only the first N column changes")
     p.add_argument("--json", metavar="FILE", help="also write the raw counts here")
 
+    p = commands.add_parser("scale", help="time build and what-if on generated projects of growing size")
+    p.add_argument("relations", nargs="*", type=int, default=[20, 200, 2000], help="relations per project, 50 columns each")
+
     args = parser.parse_args(argv)
     try:
         if args.command == "bench":
             return _bench(args)
+        if args.command == "scale":
+            from .bench.scale import measure
+
+            print("| Columns | Models | Column references | Build | What-if p50 | p95 | p99 |")
+            print("|---|---|---|---|---|---|---|")
+            for size in args.relations:
+                m = measure(size)
+                print(f"| {m['columns']:,} | {m['models']:,} | {m['refs']:,} | {m['build_s']:.1f} s "
+                      f"| {m['p50_ms']:.2f} ms | {m['p95_ms']:.2f} ms | {m['p99_ms']:.2f} ms |", flush=True)
+            return 0
         graph = build(load_sql_dir(args.project))
         if args.command == "build":
             print(_summary(graph))
@@ -65,18 +78,21 @@ def _bench(args: argparse.Namespace) -> int:
     graph = build(project)
     blind = build(load(), share_model_columns=False)
     judge = Judge(project, open_dbt(project, args.dbt[1]) if args.dbt else open_sql_dir(args.project))
+    best_case = s.SqlglotLineage(project, full_catalog=True)
     strategies = {
         "Grep": s.grep(graph),
         "Table-level": s.table_level(graph),
         "sqlglot lineage, out of the box": s.SqlglotLineage(project, full_catalog=False),
-        "sqlglot lineage, best case": s.SqlglotLineage(project, full_catalog=True),
-        "sqlglot lineage, best case, direct readers only": s.SqlglotLineage(project, full_catalog=True, direct_only=True),
+        "sqlglot lineage, best case": best_case,
+        "sqlglot lineage, best case, direct readers only": best_case.direct_readers,
         "Column graph, counting POSSIBLE": s.column_graph(graph, count_possible=True),
         "Column graph, no cross-file stars": s.column_graph(blind),
         "Column graph, no WHERE and JOIN refs": s.ablated(graph, s.select_refs_only),
         "Column graph, no star carrying": s.ablated(graph, stars=False),
     }
-    results = run(args.name or (args.project or args.dbt[0]), graph, judge, strategies, args.limit)
+    print(f"{len(strategies) + 1} strategies ready, judging...", file=sys.stderr)
+    results = run(args.name or (args.project or args.dbt[0]), graph, judge, strategies, args.limit,
+                  progress=lambda done, total: print(f"  {done} of {total} column changes", file=sys.stderr, flush=True))
     print(_summary(graph), "", results.table(), sep="\n")
     if judge.unbuildable:
         print("\nLeft out:", ", ".join(sorted(judge.unbuildable)))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import statistics
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..graph import LineageGraph
@@ -115,13 +116,16 @@ def mutations(judge: Judge) -> list[Change]:
     return changes
 
 
-def run(name: str, graph: LineageGraph, judge: Judge, strategies: dict[str, Strategy], limit: int | None = None) -> Results:
+def run(name: str, graph: LineageGraph, judge: Judge, strategies: dict[str, Strategy],
+        limit: int | None = None, progress: Callable[[int, int], None] | None = None) -> Results:
     changes = mutations(judge)[:limit]
     universe = set(judge.order)  # models the judge can score
     results = Results(name, len(judge.order), len(judge.unbuildable), len(changes))
     results.rows = {OURS: results.breaks, **{label: Tally() for label in strategies}}
 
-    for change in changes:
+    for done, change in enumerate(changes):
+        if progress and done % 100 == 0:
+            progress(done, len(changes))
         verdict = judge.verdict(change)
         results.breaking_mutations += bool(verdict.broken)
 

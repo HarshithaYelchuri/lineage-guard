@@ -67,8 +67,7 @@ class SqlglotLineage:
     Without, it knows only the source tables, as it would out of the box.
     """
 
-    def __init__(self, project: Project, full_catalog: bool, direct_only: bool = False) -> None:
-        self.direct_only = direct_only
+    def __init__(self, project: Project, full_catalog: bool) -> None:
         names = Catalog(project.dialect)
         schema: dict = {}
         for relation in project.relations.values():
@@ -110,7 +109,11 @@ class SqlglotLineage:
         while todo:
             for model, column in self.readers.get(todo.pop(), ()):
                 models.add(model)
-                if not self.direct_only and (model, column) not in seen:
+                if (model, column) not in seen:
                     seen.add((model, column))
                     todo.append((model, column))
         return models
+
+    def direct_readers(self, change: Change) -> set[str]:
+        """A kinder reading of the same lineage: only models that read the changed column itself."""
+        return {model for model, _ in self.readers.get((change.relation, change.column), ())}
