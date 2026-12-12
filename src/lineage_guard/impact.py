@@ -25,6 +25,8 @@ def analyze(graph: LineageGraph, change: Change) -> ImpactReport:
     queue = [(change.relation, change.column, Confidence.CERTAIN)]
     seen = {(change.relation, change.column)}
 
+    unions: list[tuple[Ref, Confidence]] = []  # stars under a set operation that lose the column
+
     def follow(model: str, column: str, certainty: Confidence) -> None:
         report.pass_through.append((model, column))
         if (model, column) not in seen:
@@ -32,30 +34,41 @@ def analyze(graph: LineageGraph, change: Change) -> ImpactReport:
             queue.append((model, column, certainty))
 
     while queue:
-        relation, column, certainty = queue.pop()
+        while queue:
+            relation, column, certainty = queue.pop()
 
-        for ref in graph.refs_to(relation, column):
-            if ref.clause is Clause.SET_OP and change.is_rename:
-                continue  # branches line up by position, so a new name changes nothing here
-            confidence = certainty if ref.confidence is Confidence.CERTAIN else Confidence.POSSIBLE
-            report.must_fix.append(_site(ref, change, confidence, relations[ref.model].path))
+            for ref in graph.refs_to(relation, column):
+                confidence = certainty if ref.confidence is Confidence.CERTAIN else Confidence.POSSIBLE
+                if ref.clause is not Clause.SET_OP:
+                    report.must_fix.append(_site(ref, change, confidence, relations[ref.model].path))
+                elif not change.is_rename:  # a new name changes nothing: branches line up by position
+                    unions.append((ref, confidence))
 
-        for edge in graph.star_edges_from(relation, column):
-            if not change.is_rename and edge.star in _UNION:
-                continue  # the model breaks at the star (reported above), so it carries nothing on
-            if change.is_rename and edge.star is StarRole.UNION_OTHER:
-                continue  # the first branch names the output
-            follow(edge.model, edge.output, certainty)
+            for edge in graph.star_edges_from(relation, column):
+                if not change.is_rename and edge.star in _UNION:
+                    continue  # settled below, once we know what the other branches lose
+                if change.is_rename and edge.star is StarRole.UNION_OTHER:
+                    continue  # the first branch names the output
+                follow(edge.model, edge.output, certainty)
 
-        for model in graph.blind_readers(relation):
-            if (model, column) in seen:
-                continue
-            if relations[model].opaque:  # assume it reads the column and hands it on
-                report.must_fix.append(
-                    FixSite(model, relations[model].path, 0, 0, Clause.OTHER, Confidence.POSSIBLE,
-                            f"could not be parsed and reads {relation}; check it for {column}")
-                )
-            follow(model, column, Confidence.POSSIBLE)
+            for model in graph.blind_readers(relation):
+                if (model, column) in seen:
+                    continue
+                if relations[model].opaque:  # assume it reads the column and hands it on
+                    report.must_fix.append(
+                        FixSite(model, relations[model].path, 0, 0, Clause.OTHER, Confidence.POSSIBLE,
+                                f"could not be parsed and reads {relation}; check it for {column}")
+                    )
+                follow(model, column, Confidence.POSSIBLE)
+
+        # A set operation survives a drop when every branch loses its column. It then has one column fewer.
+        for ref, confidence in [u for u in unions if all(seen.intersection(branch) for branch in u[0].peers)]:
+            unions.remove((ref, confidence))
+            for edge in graph.star_edges_from(ref.relation, ref.column):
+                if edge.model == ref.model and edge.star in _UNION:
+                    follow(edge.model, edge.output, confidence)
+
+    report.must_fix.extend(_site(ref, change, confidence, relations[ref.model].path) for ref, confidence in unions)
 
     report.must_fix.sort(key=lambda s: (s.model, s.line, s.col))
     report.pass_through = sorted(set(report.pass_through))

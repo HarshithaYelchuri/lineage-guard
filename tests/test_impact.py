@@ -149,3 +149,17 @@ def test_cycle_is_reported(tmp_path):
     (tmp_path / "models" / "b.sql").write_text("select * from a")
     with pytest.raises(ValueError, match="cycle"):
         build(load_sql_dir(tmp_path))
+
+
+def test_union_survives_a_drop_when_every_branch_loses_the_column(tmp_path):
+    graph = graph_of(
+        tmp_path,
+        {
+            "snapshot": "select * from loans",
+            "both": "select * from loans union all select * from snapshot",
+            "reader": "select outstanding_amt from both",
+        },
+    )
+    report = analyze(graph, DROP)
+    assert report.broken == ["reader"]
+    assert ("both", "outstanding_amt") in report.pass_through

@@ -118,6 +118,7 @@ class _Out:
     carried: dict[Col, StarRole] = field(default_factory=dict)  # upstream columns a star carried here unchanged
     certain: bool = True
     star_at: int = -1  # offset of the star that carried it
+    branches: list[tuple[int, tuple[Col, ...]]] | None = None  # set operations: (star offset, columns) per branch
 
 
 _NOT_A_RELATION = object()
@@ -351,17 +352,25 @@ class _Walk:
                 feeds, certain = feeds | other.feeds, certain and other.certain
                 for col, role in other.carried.items():
                     carried.setdefault(col, role)
+            branches = None
             if not by_name:  # branches line up by position, and the first one names the output
                 carried = {
                     col: StarRole.UNION_FIRST if col in first.carried and role in _CARRIES_NAME else StarRole.UNION_OTHER
                     for col, role in carried.items()
                 }
-                for side in (first, other):
-                    if side is not None and side.star_at >= 0:
-                        for rel, col in side.carried:
-                            self._add_ref(side.star_at, side.star_at, rel, col, Clause.SET_OP, False, side.certain)
-            outs.append(_Out(first.name, feeds, carried, certain, first.star_at))
+                branches = [b for side in (first, other) if side is not None for b in self._branches(side)]
+                for k, (star_at, columns) in enumerate(branches):
+                    peers = tuple(cols for j, (_, cols) in enumerate(branches) if j != k)
+                    for rel, col in columns:
+                        self._add_ref(star_at, star_at, rel, col, Clause.SET_OP, False, certain, peers)
+            outs.append(_Out(first.name, feeds, carried, certain, first.star_at, branches))
         return outs
+
+    @staticmethod
+    def _branches(out: _Out) -> list[tuple[int, tuple[Col, ...]]]:
+        if out.branches is not None:
+            return out.branches  # a nested set operation: its branches join ours
+        return [(out.star_at, tuple(sorted(out.carried)) if out.star_at >= 0 else ())]
 
     # --- refs ---
 
@@ -403,8 +412,12 @@ class _Walk:
             if role in _CARRIES_NAME:
                 self._add_ref(w.start, w.end, rel, col, w.clause, w.bare, found.certain)
 
-    def _add_ref(self, start: int, end: int, rel: str, col: str, clause: Clause, bare: bool, certain: bool) -> None:
+    def _add_ref(self, start, end, rel, col, clause: Clause, bare: bool, certain: bool, peers=()) -> None:
         line = self.sql.count("\n", 0, start) + 1
         column = start - (self.sql.rfind("\n", 0, start) + 1) + 1
         confidence = Confidence.CERTAIN if certain else Confidence.POSSIBLE
-        self.refs.setdefault((start, rel, col), Ref(self.model, rel, col, clause, line, column, start, end, bare, confidence))
+        ref = Ref(self.model, rel, col, clause, line, column, start, end, bare, confidence, peers)
+        if clause is Clause.SET_OP:
+            self.refs[start, rel, col] = ref  # an enclosing set operation sees more branches: latest wins
+        else:
+            self.refs.setdefault((start, rel, col), ref)

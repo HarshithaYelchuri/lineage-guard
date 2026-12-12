@@ -44,6 +44,9 @@ class Ref:
     end: int
     bare: bool = False  # a lone column in a select list: fixing it as `new AS old` keeps the output name
     confidence: Confidence = Confidence.CERTAIN
+    # SET_OP only: for each other branch, the columns its star puts at this position (empty if written out).
+    # The set operation stays aligned after a drop only if every branch loses its column too.
+    peers: tuple[tuple[tuple[str, str], ...], ...] = ()
 
 
 @dataclass(frozen=True)
