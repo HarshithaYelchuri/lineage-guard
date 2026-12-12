@@ -163,3 +163,9 @@ def test_union_survives_a_drop_when_every_branch_loses_the_column(tmp_path):
     report = analyze(graph, DROP)
     assert report.broken == ["reader"]
     assert ("both", "outstanding_amt") in report.pass_through
+
+
+def test_using_column_gets_no_mechanical_fix(tmp_path):
+    graph = graph_of(tmp_path, {"both": "select l.status from loans l join old_loans o using (loan_id)"})
+    site = analyze(graph, Change("loans", "loan_id", "id")).must_fix[0]
+    assert site.clause is Clause.USING and site.suggestion is None

@@ -33,6 +33,7 @@ def test_analysis_agrees_with_duckdb_on_every_column_of_the_demo():
     assert results.disagreements == []
     assert results.rows[OURS].exact_match == 1.0
     assert results.pass_through.exact_match == 1.0
+    assert results.renames_fixed == results.renames_to_fix > 50  # every fix list, applied, makes the project build
     # the baselines must be worse, or the demo is too easy to show anything
     assert results.rows["Table-level"].precision < 0.5
     assert results.rows["Grep"].precision < 1.0

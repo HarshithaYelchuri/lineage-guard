@@ -120,8 +120,8 @@ def test_name_read_from_a_union_binds_to_the_branch_that_names_it(catalog):
 
 def test_using_names_the_column_on_both_sides(catalog):
     res = resolve("m", "select name from loans join customers using (id)", catalog)
-    assert ("loans", "id", Clause.JOIN) in refs(res)
-    assert ("customers", "id", Clause.JOIN) in refs(res)
+    assert ("loans", "id", Clause.USING) in refs(res)
+    assert ("customers", "id", Clause.USING) in refs(res)
 
 
 def test_group_by_position_and_alias_do_not_duplicate_refs(catalog):

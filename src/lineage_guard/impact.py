@@ -79,10 +79,24 @@ def analyze(graph: LineageGraph, change: Change) -> ImpactReport:
     return report
 
 
+def apply_fixes(report: ImpactReport, sql_of: dict[str, str]) -> dict[str, str]:
+    """The SQL of each must-fix model with every suggested edit applied."""
+    edited: dict[str, str] = {}
+    for site in sorted(report.must_fix, key=lambda s: s.start, reverse=True):  # back to front keeps offsets valid
+        if site.suggestion is not None:
+            sql = edited.get(site.model, sql_of[site.model])
+            edited[site.model] = sql[: site.start] + site.suggestion + sql[site.end + 1 :]
+    return edited
+
+
 def _site(ref: Ref, change: Change, confidence: Confidence, path: str | None) -> FixSite:
     if ref.clause is Clause.SET_OP:
         return FixSite(ref.model, path, ref.line, ref.col, ref.clause, confidence,
                        f"this star loses {ref.relation}.{ref.column}, so the UNION branches no longer line up",
+                       start=ref.start, end=ref.end)
+    if ref.clause is Clause.USING:  # swapping the name would demand it on the other table too
+        return FixSite(ref.model, path, ref.line, ref.col, ref.clause, confidence,
+                       f"joins on {ref.relation}.{ref.column} with USING; rewrite the join with ON",
                        start=ref.start, end=ref.end)
     suggestion = None
     if change.is_rename:

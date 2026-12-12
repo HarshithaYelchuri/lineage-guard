@@ -114,6 +114,24 @@ class Judge:
             con.execute(f'create or replace table {_q(name)} as select * from {_BASE}."{name}"')
         return Verdict(broken, carried)
 
+    def still_failing(self, change: Change, edited_sql: dict[str, str]) -> set[str]:
+        """Apply a rename, rebuild downstream models with the given edits, and return those that still fail.
+
+        This checks a fix list end to end: if it is complete and each edit is right, nothing fails.
+        """
+        con = self.con
+        con.execute(f'alter table {_q(change.relation)} rename column "{change.column}" to "{change.new_name}"')
+        downstream = self._downstream(change.relation)
+        failing: set[str] = set()
+        for model in downstream:
+            try:
+                con.execute(f"create or replace table {_q(model)} as {edited_sql.get(model, self.sql[model])}")
+            except duckdb.Error:
+                failing.add(model)
+        for name in (change.relation, *downstream):
+            con.execute(f'create or replace table {_q(name)} as select * from {_BASE}."{name}"')
+        return failing
+
     def _heal(self, model: str, column: str, marker: str, kind: str, changed: set[str], drop_marker: bool) -> bool:
         """What would this broken model's table look like once its written names are fixed?
 

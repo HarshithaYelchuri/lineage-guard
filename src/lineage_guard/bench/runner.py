@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..graph import LineageGraph
-from ..impact import analyze
+from ..impact import analyze, apply_fixes
 from ..model import Change
 from .oracle import Judge
 from .strategies import Strategy
@@ -65,6 +65,9 @@ class Results:
     breaks: Tally = field(default_factory=Tally)  # ours, repeated here for convenience
     rows: dict[str, Tally] = field(default_factory=dict)
     pass_through: Tally = field(default_factory=Tally)  # ours against "still builds, columns changed"
+    renames_fixed: int = 0  # renames where applying every suggested edit made everything build
+    renames_to_fix: int = 0  # renames whose must-fix sites all come with a suggested edit
+    renames_by_hand: int = 0  # renames with a site we do not offer an edit for
     latency_ms: list[float] = field(default_factory=list)
     disagreements: list[dict] = field(default_factory=list)  # where ours and the judge differ
 
@@ -91,6 +94,8 @@ class Results:
             "",
             f"Pass-through list against models that still build with changed columns: "
             f"precision {pct(t.precision)}, recall {pct(t.recall)}, F1 {pct(t.f1)}.",
+            f"Fix list applied: {self.renames_fixed} of {self.renames_to_fix} renames build cleanly once every suggested edit is made "
+            f"({self.renames_by_hand} more have a site that needs a hand edit).",
             f"What-if latency: p50 {self.percentile(50):.2f} ms, p95 {self.percentile(95):.2f} ms, p99 {self.percentile(99):.2f} ms.",
         ]
         return "\n".join(lines)
@@ -133,6 +138,14 @@ def run(name: str, graph: LineageGraph, judge: Judge, strategies: dict[str, Stra
                 "missed": sorted(verdict.broken - ours),
                 "false_alarm": sorted(ours - verdict.broken),
             })
+        if change.is_rename and report.must_fix and not all(site.suggestion for site in report.must_fix):
+            results.renames_by_hand += 1
+        elif change.is_rename and report.must_fix:
+            results.renames_to_fix += 1
+            failing = judge.still_failing(change, apply_fixes(report, judge.sql))
+            results.renames_fixed += not failing
+            if failing:
+                results.disagreements.append({"change": f"fix for rename {change.relation}.{change.column}", "still_failing": sorted(failing)})
         for label, strategy in strategies.items():
             results.rows[label].add(strategy(change) & universe, verdict.broken)
     return results

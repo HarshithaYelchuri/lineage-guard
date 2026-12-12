@@ -175,7 +175,7 @@ def _note_what_was_written(tree: exp.Expression):
         note(col.this, col.table.lower(), select, clause, col.parent is select and col.arg_key == "expressions")
     for join in tree.find_all(exp.Join):  # USING (id) names a column on both sides
         for ident in join.args.get("using") or []:
-            note(ident, "", join.find_ancestor(exp.Select), Clause.JOIN, False)
+            note(ident, "", join.find_ancestor(exp.Select), Clause.USING, False)
     return written, slots
 
 

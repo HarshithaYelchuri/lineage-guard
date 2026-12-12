@@ -10,6 +10,7 @@ class Clause(StrEnum):
     SELECT = "select"
     WHERE = "where"
     JOIN = "join"
+    USING = "using"  # JOIN ... USING (name): the name must exist on both sides
     GROUP_BY = "group by"
     HAVING = "having"
     ORDER_BY = "order by"
