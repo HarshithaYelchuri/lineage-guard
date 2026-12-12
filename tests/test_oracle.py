@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from lineage_guard.bench.oracle import Judge, open_sql_dir
-from lineage_guard.graph import build
 from lineage_guard.loaders import load_sql_dir
 from lineage_guard.model import Change
 
@@ -22,9 +21,7 @@ def judge_of(tmp_path: Path) -> Judge:
     (tmp_path / "sources.sql").write_text("create table loans (id int, amount decimal, status varchar);")
     for name, sql in MODELS.items():
         (tmp_path / "models" / f"{name}.sql").write_text(sql)
-    project = load_sql_dir(tmp_path)
-    build(project)
-    return Judge(project, open_sql_dir(tmp_path))
+    return Judge(load_sql_dir(tmp_path), open_sql_dir(tmp_path))
 
 
 def test_rename_breaks_the_models_that_write_the_name(tmp_path):

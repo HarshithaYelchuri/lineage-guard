@@ -77,7 +77,9 @@ def _bench(args: argparse.Namespace) -> int:
     project = load()
     graph = build(project)
     blind = build(load(), share_model_columns=False)
-    judge = Judge(project, open_dbt(project, args.dbt[1]) if args.dbt else open_sql_dir(args.project))
+    # The judge gets its own, unresolved copy: its idea of who reads whom comes from the dbt manifest
+    # or a plain scan for table names, never from our resolver.
+    judge = Judge(load(), open_dbt(project, args.dbt[1]) if args.dbt else open_sql_dir(args.project))
     best_case = s.SqlglotLineage(project, full_catalog=True)
     strategies = {
         "Grep": s.grep(graph),

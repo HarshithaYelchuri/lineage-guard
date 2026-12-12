@@ -26,7 +26,7 @@ def test_tally_arithmetic():
 def test_analysis_agrees_with_duckdb_on_every_column_of_the_demo():
     project = load_sql_dir(DEMO)
     graph = build(project)
-    judge = Judge(project, open_sql_dir(DEMO))
+    judge = Judge(load_sql_dir(DEMO), open_sql_dir(DEMO))
     results = run("demo", graph, judge, {"Table-level": s.table_level(graph), "Grep": s.grep(graph)})
 
     assert judge.unbuildable == {}

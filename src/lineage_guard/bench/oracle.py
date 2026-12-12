@@ -50,6 +50,7 @@ class Verdict:
 
 class Judge:
     def __init__(self, project: Project, con: duckdb.DuckDBPyConnection) -> None:
+        """`project` should be freshly loaded, not resolved, so that nothing here depends on the analysis."""
         self.con = con
         self.sql = {m.name: m.sql for m in project.models}
         self.parents = {m.name: list(m.parents) for m in project.models}
