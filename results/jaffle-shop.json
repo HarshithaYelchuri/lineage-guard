@@ -1,0 +1,125 @@
+{
+  "project": "dbt-labs/jaffle-shop",
+  "models": 13,
+  "unbuildable": 0,
+  "mutations": 223,
+  "breaking_mutations": 110,
+  "breaks": {
+    "mutations": 223,
+    "predicted": 122,
+    "true": 122,
+    "hits": 122,
+    "exact": 223,
+    "harmless": 113,
+    "false_alarms": 0
+  },
+  "rows": {
+    "Column graph (ours)": {
+      "mutations": 223,
+      "predicted": 122,
+      "true": 122,
+      "hits": 122,
+      "exact": 223,
+      "harmless": 113,
+      "false_alarms": 0
+    },
+    "Grep": {
+      "mutations": 223,
+      "predicted": 156,
+      "true": 122,
+      "hits": 122,
+      "exact": 199,
+      "harmless": 113,
+      "false_alarms": 2
+    },
+    "Table-level": {
+      "mutations": 223,
+      "predicted": 470,
+      "true": 122,
+      "hits": 122,
+      "exact": 71,
+      "harmless": 113,
+      "false_alarms": 60
+    },
+    "sqlglot lineage, out of the box": {
+      "mutations": 223,
+      "predicted": 52,
+      "true": 122,
+      "hits": 52,
+      "exact": 165,
+      "harmless": 113,
+      "false_alarms": 0
+    },
+    "sqlglot lineage, best case": {
+      "mutations": 223,
+      "predicted": 248,
+      "true": 122,
+      "hits": 108,
+      "exact": 109,
+      "harmless": 113,
+      "false_alarms": 30
+    },
+    "sqlglot lineage, best case, direct readers only": {
+      "mutations": 223,
+      "predicted": 148,
+      "true": 122,
+      "hits": 96,
+      "exact": 159,
+      "harmless": 113,
+      "false_alarms": 30
+    },
+    "Column graph, counting POSSIBLE": {
+      "mutations": 223,
+      "predicted": 122,
+      "true": 122,
+      "hits": 122,
+      "exact": 223,
+      "harmless": 113,
+      "false_alarms": 0
+    },
+    "Column graph, no cross-file stars": {
+      "mutations": 223,
+      "predicted": 52,
+      "true": 122,
+      "hits": 52,
+      "exact": 165,
+      "harmless": 113,
+      "false_alarms": 0
+    },
+    "Column graph, no WHERE and JOIN refs": {
+      "mutations": 223,
+      "predicted": 110,
+      "true": 122,
+      "hits": 110,
+      "exact": 213,
+      "harmless": 113,
+      "false_alarms": 0
+    },
+    "Column graph, no star carrying": {
+      "mutations": 223,
+      "predicted": 106,
+      "true": 122,
+      "hits": 106,
+      "exact": 207,
+      "harmless": 113,
+      "false_alarms": 0
+    }
+  },
+  "pass_through": {
+    "mutations": 223,
+    "predicted": 64,
+    "true": 64,
+    "hits": 64,
+    "exact": 223,
+    "harmless": 159,
+    "false_alarms": 0
+  },
+  "renames_fixed": 55,
+  "renames_to_fix": 55,
+  "renames_by_hand": 0,
+  "latency_ms": null,
+  "disagreements": [],
+  "p50_ms": 0.10320002911612391,
+  "p95_ms": 0.1779200159944594,
+  "p99_ms": 0.27749402332119644
+}

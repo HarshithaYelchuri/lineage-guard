@@ -1,0 +1,125 @@
+{
+  "project": "Banking demo (written for this project)",
+  "models": 15,
+  "unbuildable": 0,
+  "mutations": 284,
+  "breaking_mutations": 152,
+  "breaks": {
+    "mutations": 284,
+    "predicted": 182,
+    "true": 182,
+    "hits": 182,
+    "exact": 284,
+    "harmless": 132,
+    "false_alarms": 0
+  },
+  "rows": {
+    "Column graph (ours)": {
+      "mutations": 284,
+      "predicted": 182,
+      "true": 182,
+      "hits": 182,
+      "exact": 284,
+      "harmless": 132,
+      "false_alarms": 0
+    },
+    "Grep": {
+      "mutations": 284,
+      "predicted": 262,
+      "true": 182,
+      "hits": 162,
+      "exact": 212,
+      "harmless": 132,
+      "false_alarms": 0
+    },
+    "Table-level": {
+      "mutations": 284,
+      "predicted": 970,
+      "true": 182,
+      "hits": 182,
+      "exact": 70,
+      "harmless": 132,
+      "false_alarms": 90
+    },
+    "sqlglot lineage, out of the box": {
+      "mutations": 284,
+      "predicted": 204,
+      "true": 182,
+      "hits": 118,
+      "exact": 172,
+      "harmless": 132,
+      "false_alarms": 12
+    },
+    "sqlglot lineage, best case": {
+      "mutations": 284,
+      "predicted": 370,
+      "true": 182,
+      "hits": 150,
+      "exact": 154,
+      "harmless": 132,
+      "false_alarms": 28
+    },
+    "sqlglot lineage, best case, direct readers only": {
+      "mutations": 284,
+      "predicted": 202,
+      "true": 182,
+      "hits": 132,
+      "exact": 200,
+      "harmless": 132,
+      "false_alarms": 28
+    },
+    "Column graph, counting POSSIBLE": {
+      "mutations": 284,
+      "predicted": 182,
+      "true": 182,
+      "hits": 182,
+      "exact": 284,
+      "harmless": 132,
+      "false_alarms": 0
+    },
+    "Column graph, no cross-file stars": {
+      "mutations": 284,
+      "predicted": 80,
+      "true": 182,
+      "hits": 80,
+      "exact": 188,
+      "harmless": 132,
+      "false_alarms": 0
+    },
+    "Column graph, no WHERE and JOIN refs": {
+      "mutations": 284,
+      "predicted": 124,
+      "true": 182,
+      "hits": 124,
+      "exact": 231,
+      "harmless": 132,
+      "false_alarms": 0
+    },
+    "Column graph, no star carrying": {
+      "mutations": 284,
+      "predicted": 158,
+      "true": 182,
+      "hits": 158,
+      "exact": 262,
+      "harmless": 132,
+      "false_alarms": 0
+    }
+  },
+  "pass_through": {
+    "mutations": 284,
+    "predicted": 74,
+    "true": 74,
+    "hits": 74,
+    "exact": 284,
+    "harmless": 220,
+    "false_alarms": 0
+  },
+  "renames_fixed": 68,
+  "renames_to_fix": 68,
+  "renames_by_hand": 3,
+  "latency_ms": null,
+  "disagreements": [],
+  "p50_ms": 0.11500000255182385,
+  "p95_ms": 0.19767499179579318,
+  "p99_ms": 0.3188190289074555
+}

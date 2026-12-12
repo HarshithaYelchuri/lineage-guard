@@ -1,0 +1,125 @@
+{
+  "project": "OHDSI/dbt-synthea",
+  "models": 87,
+  "unbuildable": 0,
+  "mutations": 2624,
+  "breaking_mutations": 1289,
+  "breaks": {
+    "mutations": 2624,
+    "predicted": 1750,
+    "true": 1750,
+    "hits": 1750,
+    "exact": 2624,
+    "harmless": 1335,
+    "false_alarms": 0
+  },
+  "rows": {
+    "Column graph (ours)": {
+      "mutations": 2624,
+      "predicted": 1750,
+      "true": 1750,
+      "hits": 1750,
+      "exact": 2624,
+      "harmless": 1335,
+      "false_alarms": 0
+    },
+    "Grep": {
+      "mutations": 2624,
+      "predicted": 3310,
+      "true": 1750,
+      "hits": 1722,
+      "exact": 2218,
+      "harmless": 1335,
+      "false_alarms": 77
+    },
+    "Table-level": {
+      "mutations": 2624,
+      "predicted": 19316,
+      "true": 1750,
+      "hits": 1750,
+      "exact": 1225,
+      "harmless": 1335,
+      "false_alarms": 443
+    },
+    "sqlglot lineage, out of the box": {
+      "mutations": 2624,
+      "predicted": 1074,
+      "true": 1750,
+      "hits": 640,
+      "exact": 1603,
+      "harmless": 1335,
+      "false_alarms": 0
+    },
+    "sqlglot lineage, best case": {
+      "mutations": 2624,
+      "predicted": 2102,
+      "true": 1750,
+      "hits": 808,
+      "exact": 1500,
+      "harmless": 1335,
+      "false_alarms": 129
+    },
+    "sqlglot lineage, best case, direct readers only": {
+      "mutations": 2624,
+      "predicted": 962,
+      "true": 1750,
+      "hits": 791,
+      "exact": 1713,
+      "harmless": 1335,
+      "false_alarms": 129
+    },
+    "Column graph, counting POSSIBLE": {
+      "mutations": 2624,
+      "predicted": 1750,
+      "true": 1750,
+      "hits": 1750,
+      "exact": 2624,
+      "harmless": 1335,
+      "false_alarms": 0
+    },
+    "Column graph, no cross-file stars": {
+      "mutations": 2624,
+      "predicted": 634,
+      "true": 1750,
+      "hits": 634,
+      "exact": 1969,
+      "harmless": 1335,
+      "false_alarms": 0
+    },
+    "Column graph, no WHERE and JOIN refs": {
+      "mutations": 2624,
+      "predicted": 1369,
+      "true": 1750,
+      "hits": 1369,
+      "exact": 2437,
+      "harmless": 1335,
+      "false_alarms": 0
+    },
+    "Column graph, no star carrying": {
+      "mutations": 2624,
+      "predicted": 1743,
+      "true": 1750,
+      "hits": 1743,
+      "exact": 2618,
+      "harmless": 1335,
+      "false_alarms": 0
+    }
+  },
+  "pass_through": {
+    "mutations": 2624,
+    "predicted": 110,
+    "true": 110,
+    "hits": 110,
+    "exact": 2624,
+    "harmless": 2514,
+    "false_alarms": 0
+  },
+  "renames_fixed": 609,
+  "renames_to_fix": 609,
+  "renames_by_hand": 0,
+  "latency_ms": null,
+  "disagreements": [],
+  "p50_ms": 0.059250014601275325,
+  "p95_ms": 0.2264999784529209,
+  "p99_ms": 0.33076397085096687
+}
