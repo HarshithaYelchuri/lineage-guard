@@ -56,7 +56,9 @@ $ echo $?
 1
 ```
 
-Fix those three lines and it prints `Nothing is left broken.` and exits 0.
+Fix those three lines and it prints `Nothing is left broken.` and exits 0. Models that nobody
+edited but whose output columns changed anyway, because a `SELECT *` carried the rename, are
+listed as a notice either way.
 
 And as a page: `lineage-guard serve demo/banking` draws the project, and clicking a column shows
 what a drop or a rename would do.
@@ -228,6 +230,14 @@ uv run pytest
 `serve` needs the web extra (`uv sync --extra web`, or the dev group that `uv sync` installs).
 The API behind the page is two calls, `GET /api/project` and `GET /api/impact`, documented at `/api/docs`.
 
+For a dbt project, compile both versions and hand over the two manifests, plus the DuckDB file
+the project is built into (the columns of sources and seeds are read from it). Line numbers
+then refer to the compiled SQL:
+
+```
+uv run lineage-guard check base/target/manifest.json target/manifest.json --dbt path/to/project.duckdb
+```
+
 In GitHub Actions, check the base branch out next to the pull request and add `--github` to get
 an annotation on each line. `.github/workflows/ci.yml` does this for the demo warehouse:
 
@@ -278,6 +288,5 @@ docs/           design documents, written before the code. Where they differ, th
 
 ## Not built yet
 
-- The pull request check for dbt projects. It reads plain SQL projects today; dbt projects work with `bench` only.
 - A hosted copy of the explorer. It runs locally today. On any Python host: `pip install ".[web]"`, then `lineage-guard serve demo/banking --host 0.0.0.0 --port $PORT`.
 - Type-change and logic-change advisories.

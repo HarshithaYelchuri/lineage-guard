@@ -19,6 +19,8 @@ from .model import Change, Clause, Confidence, FixSite, Project
 class CheckResult:
     changes: list[Change] = field(default_factory=list)
     findings: list[FixSite] = field(default_factory=list)
+    # models nobody edited whose output changed anyway, because a star carried a change: (model, lost, gained)
+    carried: list[tuple[str, list[str], list[str]]] = field(default_factory=list)
 
     @property
     def failed(self) -> bool:
@@ -82,6 +84,11 @@ def check(base: LineageGraph, head: LineageGraph) -> CheckResult:
     already = Counter((p.model, p.name, p.reason) for m in base.project.models for p in m.unresolved)
     for model in head.project.models:
         before = base.project.relations.get(model.name)
+        if before and before.sql == model.sql and before.columns and model.columns:
+            lost = [c for c in before.columns if c not in model.columns]
+            gained = [c for c in model.columns if c not in before.columns]
+            if lost or gained:
+                result.carried.append((model.name, lost, gained))
         if model.error and not (before and before.error):  # readable before, not any more
             if before and before.sql == model.sql and model.name in predicted:
                 result.findings.extend(predicted[model.name])

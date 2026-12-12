@@ -30,6 +30,8 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("check", help="compare two versions of a project; exit 1 if the newer one leaves something broken")
     p.add_argument("base", help="the project as it is on the main branch")
     p.add_argument("head", help="the project with the proposed change")
+    p.add_argument("--dbt", metavar="DUCKDB_FILE",
+                   help="BASE and HEAD are dbt manifests (target/manifest.json after `dbt compile`) of a project built into this DuckDB file")
     p.add_argument("--github", action="store_true", help="also print GitHub Actions annotations")
 
     p = commands.add_parser("serve", help="open the explorer: the graph, and what a change would break")
@@ -69,14 +71,22 @@ def main(argv: list[str] | None = None) -> int:
             uvicorn.run(create_app(args.project), host=args.host, port=args.port)
             return 0
         if args.command == "check":
-            head = build(load_sql_dir(args.head))
-            result = check(build(load_sql_dir(args.base)), head)
+            load = (lambda manifest: load_dbt(manifest, args.dbt, built_only=False)) if args.dbt else load_sql_dir
+            head = build(load(args.head))
+            result = check(build(load(args.base)), head)
             print(_render_check(result, head))
             if args.github:
+                root = "" if args.dbt else args.head.rstrip("/") + "/"  # dbt paths already start at the project root
+
+                def file(path: str | None) -> str:
+                    return f"file={root}{path}".replace("\\", "/")  # a manifest written on Windows
+
                 for finding in result.findings:
                     level = "error" if finding.confidence is Confidence.CERTAIN else "warning"
-                    where = f"file={args.head.rstrip('/')}/{finding.path}" + (f",line={finding.line},col={finding.col}" if finding.line else "")
+                    where = file(finding.path) + (f",line={finding.line},col={finding.col}" if finding.line else "")
                     print(f"::{level} {where}::{finding.reason}")
+                for model, lost, gained in result.carried:
+                    print(f"::notice {file(head.project.relations[model].path)}::a star carried a change into this model: {_moved(lost, gained)}")
             return 1 if result.failed else 0
         graph = build(load_sql_dir(args.project))
         if args.command == "build":
@@ -188,9 +198,16 @@ def _render_check(result: CheckResult, head: LineageGraph) -> str:
         sites = [f for f in result.findings if f.confidence is confidence]
         if sites:
             out.extend(["", f"{title} ({len(sites)})", *("  " + row for row in _site_rows(sites, head))])
+    if result.carried:
+        out.extend(["", f"OUTPUT CHANGED WITHOUT AN EDIT ({len(result.carried)})"])
+        out.extend(f"  {model}: {_moved(lost, gained)}" for model, lost, gained in result.carried)
     if not result.findings:
         out.extend(["", "Nothing is left broken."])
     return "\n".join(out)
+
+
+def _moved(lost: list[str], gained: list[str]) -> str:
+    return "; ".join(f"{verb} {', '.join(columns)}" for verb, columns in (("lost", lost), ("gained", gained)) if columns)
 
 
 if __name__ == "__main__":

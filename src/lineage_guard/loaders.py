@@ -43,12 +43,13 @@ def load_sql_dir(root: str | Path, dialect: str = "duckdb") -> Project:
     return project
 
 
-def load_dbt(manifest: str | Path, built_db: str | Path, dialect: str = "duckdb") -> Project:
+def load_dbt(manifest: str | Path, built_db: str | Path, dialect: str = "duckdb", built_only: bool = True) -> Project:
     """A dbt project that has been built into a DuckDB file.
 
     Models come from the manifest's compiled SQL. Seeds, sources and anything else without SQL
     are plain tables, and their columns are read from the database. Line numbers in findings
-    refer to the compiled SQL.
+    refer to the compiled SQL. `built_only=False` also takes models the database does not have
+    yet, which is what a pull request adds.
     """
     import duckdb  # only this loader needs it
 
@@ -82,7 +83,7 @@ def load_dbt(manifest: str | Path, built_db: str | Path, dialect: str = "duckdb"
             project.exposures[node["name"]] = [k for d in node["depends_on"]["nodes"] for k in relations_behind(d)]
         elif name and node["resource_type"] in ("model", "seed", "snapshot", "source"):
             is_sql_model = node["resource_type"] == "model" and node.get("language", "sql") == "sql" and node.get("compiled_code")
-            if is_sql_model and name in in_db:
+            if is_sql_model and (name in in_db or not built_only):
                 parents = [k for d in node["depends_on"]["nodes"] for k in relations_behind(d)]
                 project.relations[name] = Relation(name, sql=node["compiled_code"], path=node["original_file_path"],
                                                    parents=list(dict.fromkeys(parents)))

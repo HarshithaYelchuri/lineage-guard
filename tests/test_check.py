@@ -1,5 +1,6 @@
 """The pull request check: compare a base and a head copy of a project."""
 
+import json
 import shutil
 from pathlib import Path
 
@@ -59,6 +60,11 @@ def test_rename_with_every_reader_fixed_passes(versions):
     edit(head / "models" / "npa_classification.sql", "    outstanding_amt,", "    outstanding_amount as outstanding_amt,")
     result = run(base, head)
     assert len(result.changes) == 2 and result.findings == [] and not result.failed
+    # nothing is broken, but two models nobody touched now emit the new name: say so
+    assert result.carried == [
+        ("all_loans_history", ["outstanding_amt"], ["outstanding_amount"]),
+        ("loans_snapshot", ["outstanding_amt"], ["outstanding_amount"]),
+    ]
 
 
 def test_model_column_renamed_and_reader_not_updated(versions):
@@ -90,12 +96,15 @@ def test_new_model_with_a_wrong_name_fails(versions):
     assert result.failed
 
 
-def test_drop_that_misaligns_a_union_fails(versions):
+def test_drop_that_misaligns_a_union_fails_there_and_does_not_blame_its_readers(versions):
     base, head = versions
+    for side in versions:
+        (side / "models" / "history_status.sql").write_text("select loan_id, status from all_loans_history")
     edit(head / "sources.sql", "    status           varchar   -- ACTIVE, CLOSED, WRITTEN_OFF\n", "")
-    edit(head / "sources.sql", "    maturity_on      date,\n    status", "    maturity_on      date,\n    status")
     result = run(base, head)
-    assert "set operation branches have 9 and 10 columns" in [f.reason for f in result.findings]
+    assert [f.reason for f in result.findings if f.model == "all_loans_history"] == ["set operation branches have 9 and 10 columns"]
+    # what the union will emit once fixed is not known, so its reader is not judged
+    assert "history_status" not in {f.model for f in result.findings}
 
 
 def test_renamed_using_column_fails_and_asks_for_an_on_join(versions):
@@ -133,6 +142,51 @@ def test_trouble_that_was_already_there_is_not_blamed_on_the_change(versions):
     assert run(base, head).findings == []
 
 
+def test_dbt_manifests_are_checked_the_same_way(tmp_path, capsys):
+    import duckdb
+
+    db = tmp_path / "shop.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("create table raw_customers (id int, name varchar)")
+    con.execute("create table stg_customers as select id as customer_id, name from raw_customers")
+    con.execute("create table customers as select customer_id, upper(name) as name from stg_customers")
+    con.close()
+
+    def manifest(stg_sql: str, extra: dict | None = None) -> str:
+        def model(name: str, sql: str, parents: list[str]) -> dict:
+            return {"resource_type": "model", "name": name, "relation_name": f'"shop"."main"."{name}"', "compiled_code": sql,
+                    "original_file_path": f"models/{name}.sql", "depends_on": {"nodes": parents}}
+
+        nodes = {
+            "model.shop.stg_customers": model("stg_customers", stg_sql, ["source.shop.raw.customers"]),
+            "model.shop.customers": model(
+                "customers", 'select customer_id, upper(name) as name\nfrom "shop"."main"."stg_customers"', ["model.shop.stg_customers"]),
+            **(extra or {}),
+        }
+        sources = {"source.shop.raw.customers": {"resource_type": "source", "name": "customers",
+                                                  "relation_name": '"shop"."main"."raw_customers"'}}
+        path = tmp_path / f"manifest{len(list(tmp_path.glob('manifest*')))}.json"
+        path.write_text(json.dumps({"nodes": nodes, "sources": sources}))
+        return str(path)
+
+    stg = 'select id as customer_id, name from "shop"."main"."raw_customers"'
+    base = manifest(stg)
+    assert main(["check", base, manifest(stg), "--dbt", str(db)]) == 0
+
+    renamed = manifest(stg.replace("as customer_id", "as cust_id"))
+    assert main(["check", base, renamed, "--dbt", str(db), "--github"]) == 1
+    out = capsys.readouterr().out
+    assert "shop.main.stg_customers.customer_id renamed to cust_id" in out
+    assert "+ select cust_id AS customer_id, upper(name) as name" in out
+    assert "::error file=models/customers.sql,line=1,col=8::" in out
+
+    new_model = {"model.shop.vip": {"resource_type": "model", "name": "vip", "relation_name": '"shop"."main"."vip"',
+                                    "compiled_code": 'select customer_id, tier from "shop"."main"."customers"',
+                                    "original_file_path": "models/vip.sql", "depends_on": {"nodes": ["model.shop.customers"]}}}
+    assert main(["check", base, manifest(stg, new_model), "--dbt", str(db)]) == 1  # not built yet, still checked
+    assert "models/vip.sql:1:21" in capsys.readouterr().out
+
+
 def test_cli_exit_code_and_annotations(versions, capsys):
     base, head = versions
     assert main(["check", str(base), str(head)]) == 0
@@ -140,4 +194,6 @@ def test_cli_exit_code_and_annotations(versions, capsys):
     assert main(["check", str(base), str(head), "--github"]) == 1
     out = capsys.readouterr().out
     assert "stg_loans.balance renamed to current_balance" in out
+    assert "  active_loans: lost balance; gained current_balance" in out
+    assert "models/active_loans.sql::a star carried a change into this model" in out
     assert "::error file=" in out and "models/loan_exposure.sql,line=" in out
