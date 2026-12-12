@@ -7,3 +7,4 @@ __pycache__/
 # throwaway feasibility code, cloned test projects and their databases
 spike/
 bench_work/
+media/explainer/out/

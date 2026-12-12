@@ -283,6 +283,7 @@ src/lineage_guard/
   cli.py        build, impact, check, serve, bench, scale
   bench/        DuckDB judge, baseline strategies, runner, generated projects
 demo/banking/   fictional loan-risk warehouse
+media/explainer/  the narrated explainer video: a page animated from real demo output, recorded by build.py
 docs/           design documents, written before the code. Where they differ, the code and this file are current
 ```
 

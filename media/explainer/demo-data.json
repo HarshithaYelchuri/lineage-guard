@@ -1,0 +1,201 @@
+{
+ "relations": [
+  {
+   "name": "customers",
+   "kind": "table",
+   "parents": []
+  },
+  {
+   "name": "loans",
+   "kind": "table",
+   "parents": []
+  },
+  {
+   "name": "loans_archive",
+   "kind": "table",
+   "parents": []
+  },
+  {
+   "name": "repayments",
+   "kind": "table",
+   "parents": []
+  },
+  {
+   "name": "collateral",
+   "kind": "table",
+   "parents": []
+  },
+  {
+   "name": "branches",
+   "kind": "table",
+   "parents": []
+  },
+  {
+   "name": "products",
+   "kind": "table",
+   "parents": []
+  },
+  {
+   "name": "active_loans",
+   "kind": "model",
+   "parents": [
+    "stg_loans"
+   ]
+  },
+  {
+   "name": "all_loans_history",
+   "kind": "model",
+   "parents": [
+    "loans",
+    "loans_archive"
+   ]
+  },
+  {
+   "name": "branch_exposure",
+   "kind": "model",
+   "parents": [
+    "loan_exposure",
+    "branches"
+   ]
+  },
+  {
+   "name": "collateral_cover",
+   "kind": "model",
+   "parents": [
+    "collateral"
+   ]
+  },
+  {
+   "name": "customer_exposure",
+   "kind": "model",
+   "parents": [
+    "stg_customers",
+    "loan_exposure"
+   ]
+  },
+  {
+   "name": "days_past_due",
+   "kind": "model",
+   "parents": [
+    "stg_repayments"
+   ]
+  },
+  {
+   "name": "large_exposures",
+   "kind": "model",
+   "parents": [
+    "customer_exposure"
+   ]
+  },
+  {
+   "name": "loan_exposure",
+   "kind": "model",
+   "parents": [
+    "active_loans",
+    "products",
+    "collateral_cover"
+   ]
+  },
+  {
+   "name": "loans_snapshot",
+   "kind": "model",
+   "parents": [
+    "loans"
+   ]
+  },
+  {
+   "name": "npa_classification",
+   "kind": "model",
+   "parents": [
+    "loans_snapshot",
+    "days_past_due"
+   ]
+  },
+  {
+   "name": "provisions",
+   "kind": "model",
+   "parents": [
+    "npa_classification"
+   ]
+  },
+  {
+   "name": "risk_summary",
+   "kind": "model",
+   "parents": [
+    "provisions",
+    "loans_snapshot",
+    "branches",
+    "branch_exposure"
+   ]
+  },
+  {
+   "name": "stg_customers",
+   "kind": "model",
+   "parents": [
+    "customers"
+   ]
+  },
+  {
+   "name": "stg_loans",
+   "kind": "model",
+   "parents": [
+    "loans"
+   ]
+  },
+  {
+   "name": "stg_repayments",
+   "kind": "model",
+   "parents": [
+    "repayments"
+   ]
+  }
+ ],
+ "exposures": {
+  "Regulatory capital report": [
+   "risk_summary"
+  ],
+  "NPA dashboard": [
+   "npa_classification",
+   "provisions"
+  ],
+  "Large exposure return": [
+   "large_exposures"
+  ]
+ },
+ "impact": {
+  "broken": [
+   "npa_classification",
+   "stg_loans"
+  ],
+  "pass_through": [
+   "all_loans_history",
+   "loans_snapshot"
+  ],
+  "blocked": [
+   "active_loans",
+   "branch_exposure",
+   "customer_exposure",
+   "large_exposures",
+   "loan_exposure",
+   "provisions",
+   "risk_summary"
+  ],
+  "exposures": [
+   "Large exposure return",
+   "NPA dashboard",
+   "Regulatory capital report"
+  ],
+  "sites": [
+   {
+    "where": "models/npa_classification.sql:3",
+    "before": "where status <> 'CLOSED'",
+    "after": "where loan_status <> 'CLOSED'"
+   },
+   {
+    "where": "models/stg_loans.sql:11",
+    "before": "status",
+    "after": "loan_status AS status"
+   }
+  ]
+ }
+}

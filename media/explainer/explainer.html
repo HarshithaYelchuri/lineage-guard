@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LineageGuard, explained</title>
+<style>
+  :root {
+    --bg: #0d1324; --panel: #141c31; --panel2: #1a2440; --line: #2c3a5c; --ink: #eef2fa; --soft: #aab6cf; --faint: #6f7d99;
+    --change: #0891b2; --fix: #e04040; --carry: #bd9809; --blocked: #6b7489; --report: #9f67f5; --ok: #2fa86a;
+    --mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #070b16; overflow: hidden; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0;
+           background: radial-gradient(1400px 800px at 30% 20%, #16213f 0%, var(--bg) 60%, #0a0f1d 100%); }
+  .scene { position: absolute; inset: 0; opacity: 0; }
+  .abs { position: absolute; }
+  .brand { position: absolute; left: 60px; top: 38px; font-weight: 700; font-size: 26px; letter-spacing: .02em; color: var(--soft); display: flex; gap: 12px; align-items: center; z-index: 5; }
+  .chapter { position: absolute; right: 60px; top: 40px; font-size: 22px; color: var(--soft); letter-spacing: .08em; text-transform: uppercase; z-index: 5; }
+  .chapter b { color: var(--change); margin-right: 10px; }
+  #caption { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); width: max-content; max-width: 1720px; padding: 14px 28px; border-radius: 14px;
+             background: rgba(5, 9, 20, .82); font-size: 38px; font-weight: 600; line-height: 1.3; text-align: center; z-index: 10; }
+  #caption span { color: rgba(238, 242, 250, .38); }
+  #caption span.said { color: var(--ink); }
+  #bar { position: absolute; left: 0; bottom: 0; height: 6px; background: var(--change); z-index: 11; }
+
+  .card { position: absolute; background: var(--panel); border: 2px solid var(--line); border-radius: 14px; }
+  .card h4 { margin: 0; padding: 14px 20px; font-size: 24px; border-bottom: 2px solid var(--line); }
+  .card h4 small { color: var(--soft); font-weight: 400; margin-left: 8px; }
+  .row { font: 22px var(--mono); padding: 0 20px; height: 38px; line-height: 38px; color: var(--soft); }
+  .code { font: 23px/34px var(--mono); white-space: pre; color: #cfd8ea; padding: 16px 22px; }
+  .code .kw { color: #7aa7ff; } .code .str { color: #e7b36a; } .code .cm { color: var(--faint); }
+  .tok { border-radius: 6px; padding: 0 2px; margin: 0 -2px; }
+  .pill { position: absolute; font: 700 16px "Segoe UI", sans-serif; letter-spacing: .06em; padding: 3px 10px; border-radius: 20px; color: #fff; }
+  .tag { position: absolute; font-size: 26px; color: var(--ink); background: var(--panel2); border: 2px solid var(--line); border-radius: 12px; padding: 10px 18px; }
+  .tag b { color: var(--change); }
+  .chip { display: inline-flex; align-items: center; gap: 10px; font-size: 26px; padding: 8px 18px; border-radius: 30px; background: var(--panel); border: 2px solid var(--line); margin-right: 14px; }
+  .chip i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; }
+  .chip b { font-size: 30px; }
+  .term { font: 28px var(--mono); background: #060a14; border: 2px solid var(--line); border-radius: 12px; padding: 16px 24px; color: #d8e1f2; }
+  .term .p { color: var(--ok); }
+  .cursor { display: inline-block; width: 14px; height: 30px; background: #d8e1f2; vertical-align: -5px; margin-left: 2px; }
+  .site { background: var(--panel); border: 2px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 22px; }
+  .site .where { font: 24px var(--mono); padding: 12px 20px; background: var(--panel2); color: var(--soft); }
+  .site pre { margin: 0; font: 28px var(--mono); padding: 10px 20px; white-space: pre-wrap; }
+  .old { background: rgba(224, 64, 64, .18); color: #ffc9c4; }
+  .new { background: rgba(47, 168, 106, .2); color: #bdf2d2; }
+  .hero { font-size: 120px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+  .sub { font-size: 30px; color: var(--soft); margin-top: 14px; }
+  svg text { font-family: "Segoe UI", sans-serif; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34"><circle cx="6" cy="17" r="5" fill="#0891b2"/><circle cx="28" cy="7" r="5" fill="#e04040"/><circle cx="28" cy="27" r="5" fill="#6b7489"/><path d="M11 15 L23 9 M11 19 L23 25" stroke="#aab6cf" stroke-width="2.5"/></svg>LineageGuard</div>
+  <div class="chapter" id="chapter"></div>
+
+  <section class="scene" id="s-title">
+    <div class="abs" style="left:0;right:0;top:300px;text-align:center">
+      <svg id="logo" width="200" height="150" viewBox="0 0 200 150"></svg>
+      <div id="t-name" style="font-size:132px;font-weight:800;letter-spacing:-.02em">LineageGuard</div>
+      <div id="t-line" style="font-size:46px;color:var(--soft);margin-top:10px">Rename a column. Know what breaks <b style="color:var(--ink)">before</b> you merge.</div>
+    </div>
+  </section>
+
+  <section class="scene" id="s-problem"><svg id="g1" class="abs" style="left:420px;top:230px;overflow:visible" width="1420" height="620"></svg></section>
+
+  <section class="scene" id="s-resolve">
+    <svg id="r-wires" class="abs" style="left:0;top:0" width="1920" height="1080"></svg>
+    <div class="card" id="r-loans" style="left:80px;top:200px;width:330px"><h4>loans <small>raw table</small></h4><div id="r-loans-rows"></div></div>
+    <div class="card" id="r-snap" style="left:560px;top:200px;width:360px"><h4>loans_snapshot <small>model</small></h4>
+      <div class="row" style="color:#7aa7ff;border-bottom:2px solid var(--line)">select * from loans</div><div id="r-snap-rows"></div></div>
+    <div class="card" id="r-npa" style="left:1060px;top:150px;width:800px"><h4>npa_classification.sql</h4><div class="code" id="r-code"></div></div>
+    <div class="tag" id="r-tag-ref" style="left:1060px;top:820px"><b>Ref</b> · a name written here, bound to the column it reads</div>
+    <div class="tag" id="r-tag-edge" style="left:200px;top:820px"><b>Edge</b> · <code>SELECT *</code> carries each column on</div>
+  </section>
+
+  <section class="scene" id="s-impact">
+    <div class="term abs" id="i-term" style="left:90px;top:110px;width:1740px"><span class="p">$</span> <span id="i-typed"></span><span class="cursor" id="i-cur"></span></div>
+    <svg id="g2" class="abs" style="left:130px;top:215px" width="1660" height="520"></svg>
+    <div class="abs" id="i-chips" style="left:90px;top:760px"></div>
+    <div class="abs" id="i-sites" style="left:310px;top:240px;width:1300px"></div>
+  </section>
+
+  <section class="scene" id="s-check">
+    <div class="card" id="c-diff" style="left:80px;top:220px;width:800px">
+      <h4>Pull request · <small>sources.sql</small></h4>
+      <div class="code" style="padding:12px 0"><div style="padding:0 22px">    maturity_on      date,</div><div class="old" style="padding:0 22px">-   status           varchar</div><div class="new" style="padding:0 22px">+   loan_status      varchar</div><div style="padding:0 22px">);</div></div>
+      <div id="c-commit" class="code" style="padding:12px 22px;border-top:2px solid var(--line);color:#bdf2d2">+ commit: update the readers of loans.status</div>
+    </div>
+    <div class="card" id="c-checks" style="left:960px;top:220px;width:880px">
+      <h4>Checks</h4>
+      <div style="padding:14px 22px;font-size:28px;display:flex;gap:16px;align-items:center"><span style="color:var(--ok);font-size:34px">✓</span> tests <span style="color:var(--soft)">· 68 passed</span></div>
+      <div style="padding:14px 22px;font-size:28px;display:flex;gap:16px;align-items:center;border-top:2px solid var(--line)"><span id="c-icon" style="width:34px;text-align:center;font-size:34px"></span> lineage-guard check <span id="c-status" style="color:var(--soft)"></span></div>
+    </div>
+    <div class="abs" id="c-notes" style="left:960px;top:490px;width:880px"></div>
+  </section>
+
+  <section class="scene" id="s-explorer">
+    <div class="card abs" id="e-frame" style="left:310px;top:105px;width:1300px;height:824px;overflow:hidden;padding:0">
+      <div style="height:44px;background:var(--panel2);display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:2px solid var(--line)">
+        <i style="width:13px;height:13px;border-radius:50%;background:#e04040"></i><i style="width:13px;height:13px;border-radius:50%;background:#bd9809"></i><i style="width:13px;height:13px;border-radius:50%;background:#2fa86a"></i>
+        <span style="margin-left:18px;font:18px var(--mono);color:var(--soft);background:#0b1122;padding:4px 16px;border-radius:8px">127.0.0.1:8000/#loans.status=loan_status</span></div>
+      <div style="position:relative;width:1296px;height:778px;overflow:hidden"><img id="e-img" src="@EXPLORER_PNG@" style="position:absolute;left:0;top:0;width:1296px;transform-origin:85% 20%"></div>
+    </div>
+    <svg id="e-cursor" class="abs" width="40" height="40" viewBox="0 0 40 40" style="left:0;top:0"><path d="M4 2 L4 30 L12 23 L18 36 L23 34 L17 21 L28 21 Z" fill="#fff" stroke="#000" stroke-width="2"/></svg>
+    <div class="abs" id="e-ripple" style="width:60px;height:60px;border-radius:50%;border:4px solid #fff"></div>
+  </section>
+
+  <section class="scene" id="s-judge">
+    <div class="abs" id="j-steps" style="left:90px;top:115px;width:1740px;display:flex;gap:0;align-items:center"></div>
+    <canvas id="j-grid" class="abs" style="left:120px;top:300px" width="1313" height="403"></canvas>
+    <div class="abs" id="j-legend" style="left:120px;top:722px;font-size:24px;color:var(--soft)"></div>
+    <div class="abs" id="j-count" style="left:1480px;top:310px;width:400px">
+      <div class="hero" id="j-num">0</div><div class="sub">column changes judged</div>
+      <div id="j-proj" style="margin-top:34px;font-size:24px;line-height:1.9;color:var(--soft)"></div>
+    </div>
+  </section>
+
+  <section class="scene" id="s-results">
+    <div class="abs" style="left:100px;top:130px;font-size:40px;font-weight:700">Which models stop building?</div>
+    <div class="abs" style="left:100px;top:186px;font-size:26px;color:var(--soft)">F1 against DuckDB · OHDSI/dbt-synthea · 87 models written by others · 2,624 changes</div>
+    <svg id="res-chart" class="abs" style="left:100px;top:250px" width="1180" height="560"></svg>
+    <div class="abs" id="res-tiles" style="left:1360px;top:270px;width:480px"></div>
+  </section>
+
+  <section class="scene" id="s-speed">
+    <div class="card abs" id="sp-a" style="left:120px;top:190px;width:800px;height:560px;padding:60px">
+      <div class="sub" style="margin:0 0 30px">What-if answer, 95th percentile</div>
+      <div class="hero" id="sp-ms">0.00 ms</div>
+      <div class="sub">on dbt-synthea, 87 models</div>
+      <svg id="sp-watch" width="160" height="160" viewBox="0 0 160 160" style="position:absolute;right:60px;bottom:60px"></svg>
+    </div>
+    <div class="card abs" id="sp-b" style="left:1000px;top:190px;width:800px;height:560px;padding:60px">
+      <div class="sub" style="margin:0 0 20px">Build the whole graph, generated projects</div>
+      <svg id="sp-chart" width="680" height="380"></svg>
+    </div>
+  </section>
+
+  <section class="scene" id="s-outro">
+    <div class="abs" id="o-cards" style="left:150px;top:300px;width:1620px;display:flex;gap:60px"></div>
+    <div class="abs" id="o-end" style="left:0;right:0;top:330px;text-align:center">
+      <div style="font-size:120px;font-weight:800">LineageGuard</div>
+      <div style="font-size:46px;color:var(--soft);margin-top:14px">Know what breaks, and which lines to fix.</div>
+      <div style="font-size:28px;color:var(--faint);margin-top:50px;letter-spacing:.06em">PYTHON · SQLGLOT · DUCKDB · FASTAPI · GITHUB ACTIONS</div>
+    </div>
+  </section>
+
+  <div id="caption"></div>
+  <div id="bar"></div>
+</div>
+
+<div id="play" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);cursor:pointer;z-index:20">
+  <div style="font:600 34px 'Segoe UI';color:#fff;background:#0891b2;padding:22px 44px;border-radius:50px">▶ Play the explainer</div>
+</div>
+<audio id="voice" src="@AUDIO@" preload="auto"></audio>
+
+<script>
+const TIMELINE = /*@TIMELINE@*/null;
+const DATA = /*@DATA@*/null;
+const C = { change: "#0891b2", fix: "#e04040", carry: "#bd9809", blocked: "#6b7489", report: "#9f67f5", ok: "#2fa86a",
+            node: "#161e33", table: "#111a2e", stroke: "#33405e", ink: "#eef2fa", soft: "#aab6cf", faint: "#6f7d99" };
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const svg = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const prog = (t, start, len = .6) => ease(clamp((t - start) / len));
+const mix = (a, b, p) => a + (b - a) * p;
+const rgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+const fade = (el, p, dy = 24) => { el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * dy}px)`; };
+
+// ---------- a lineage graph of the demo warehouse, laid out left to right ----------
+function makeGraph(el, W = 190, H = 44, GX = 70, GY = 14) {
+  const nodes = new Map();
+  for (const r of DATA.relations) nodes.set(r.name, { ...r, label: r.name });
+  for (const [name, reads] of Object.entries(DATA.exposures)) nodes.set("report:" + name, { name: "report:" + name, label: name, kind: "report", parents: reads });
+  const depth = (n) => n.depth ?? (n.depth = n.parents.length ? 1 + Math.max(...n.parents.map((p) => depth(nodes.get(p)))) : 0);
+  let last = 0; for (const n of nodes.values()) last = Math.max(last, depth(n));
+  for (const n of nodes.values()) if (n.kind === "report") n.depth = last;
+  const layers = []; for (const n of nodes.values()) (layers[n.depth] ??= []).push(n);
+  layers.forEach((layer, i) => {
+    const mid = (n) => n.parents.reduce((s, p) => s + nodes.get(p).row, 0) / (n.parents.length || 1);
+    layer.sort((a, b) => (i ? mid(a) - mid(b) : 0) || a.name.localeCompare(b.name));
+    layer.forEach((n, row) => (n.row = row));
+  });
+  const tall = Math.max(...layers.map((l) => l.length));
+  const width = +el.getAttribute("width"), sx = (width - W) / (layers.length - 1);
+  for (const layer of layers) for (const n of layer) { n.x = n.depth * sx; n.y = 40 + (n.row + (tall - layer.length) / 2) * (H + GY); }
+  const titles = layers.map((l, i) => (l[0].kind === "report" ? "reports" : i === 0 ? "raw tables" : i === 1 ? "models" : ""));
+  titles.forEach((t, i) => t && svg("text", { x: i * sx + W / 2, y: 14, "text-anchor": "middle", fill: C.faint, "font-size": 18, "letter-spacing": "2" }, el).append(t.toUpperCase()));
+  const wireLayer = svg("g", {}, el), nodeLayer = svg("g", {}, el);
+  const wires = [];
+  for (const n of nodes.values()) for (const p of n.parents) {
+    const a = nodes.get(p), x1 = a.x + W, y1 = a.y + H / 2, x2 = n.x, y2 = n.y + H / 2, b = (x2 - x1) / 2;
+    const path = svg("path", { d: `M${x1} ${y1} C${x1 + b} ${y1}, ${x2 - b} ${y2}, ${x2} ${y2}`, fill: "none", stroke: C.stroke, "stroke-width": 2 }, wireLayer);
+    const len = path.getTotalLength(); path.style.strokeDasharray = len;
+    wires.push({ from: p, to: n.name, path, len });
+  }
+  for (const n of nodes.values()) {
+    n.g = svg("g", { transform: `translate(${n.x} ${n.y})` }, nodeLayer);
+    n.rect = svg("rect", { width: W, height: H, rx: n.kind === "report" ? H / 2 : 9, fill: n.kind === "table" ? C.table : C.node, stroke: C.stroke, "stroke-width": 2, "stroke-dasharray": n.kind === "report" ? "6 4" : "" }, n.g);
+    n.text = svg("text", { x: W / 2, y: H / 2 + 7, "text-anchor": "middle", fill: C.ink, "font-size": 19 }, n.g);
+    n.text.append(n.label.length > 19 ? n.label.slice(0, 18) + "…" : n.label);
+  }
+  const g = { nodes, wires, W, H, el };
+  g.reset = () => { for (const n of nodes.values()) { n.state = null; n.g.style.opacity = 1; } for (const w of wires) { w.path.setAttribute("stroke", C.stroke); w.path.style.opacity = 1; } };
+  g.paint = (name, color, p) => {
+    const n = nodes.get(name); if (!n || p <= 0) return;
+    n.rect.setAttribute("fill", rgba(color, .28 * p)); n.rect.setAttribute("stroke", color); n.rect.setAttribute("stroke-width", 2 + 1.5 * p);
+  };
+  g.unpaint = () => { for (const n of nodes.values()) { n.rect.setAttribute("fill", n.kind === "table" ? C.table : C.node); n.rect.setAttribute("stroke", C.stroke); n.rect.setAttribute("stroke-width", 2); } };
+  g.downstream = (start) => { const out = new Set(), todo = [start]; while (todo.length) { const x = todo.pop(); for (const w of wires) if (w.from === x && !out.has(w.to)) { out.add(w.to); todo.push(w.to); } } return out; };
+  return g;
+}
+
+// ---------- scenes ----------
+const S = {};
+
+S.title = { chapter: "", init() {
+    const l = $("logo");
+    const pts = [[30, 75], [100, 30], [100, 120], [170, 75]];
+    this.wires = [[0, 1], [0, 2], [1, 3], [2, 3]].map(([a, b]) => { const p = svg("path", { d: `M${pts[a][0]} ${pts[a][1]} L${pts[b][0]} ${pts[b][1]}`, stroke: C.soft, "stroke-width": 4 }, l); p.style.strokeDasharray = 120; return p; });
+    this.dots = pts.map((p, i) => svg("circle", { cx: p[0], cy: p[1], r: 15, fill: [C.change, C.fix, C.blocked, C.report][i] }, l));
+  }, update(t, cue) {
+    this.dots.forEach((d, i) => d.setAttribute("r", 15 * prog(t, .1 + i * .15, .4)));
+    this.wires.forEach((w, i) => (w.style.strokeDashoffset = 120 * (1 - prog(t, .4 + i * .12, .5))));
+    fade($("t-name"), prog(t, .3, .8)); fade($("t-line"), prog(t, cue[1] ?? 1.5, .7));
+  } };
+
+S.problem = { chapter: "<b>01</b>The problem", init() { this.g = makeGraph($("g1"), 190, 48, 70, 16); this.down = this.g.downstream("loans");
+    const n = this.g.nodes.get("loans");
+    this.chip = svg("g", {}, $("g1")); svg("rect", { x: n.x - 330, y: n.y + 2, width: 290, height: 44, rx: 22, fill: C.change }, this.chip);
+    svg("path", { d: `M${n.x - 40} ${n.y + 24} L${n.x - 4} ${n.y + 24}`, stroke: C.change, "stroke-width": 3 }, this.chip);
+    svg("text", { x: n.x - 185, y: n.y + 31, "text-anchor": "middle", fill: "#fff", "font-size": 21, "font-weight": 600 }, this.chip).append("status → loan_status");
+    this.badges = DATA.impact.broken.map((m) => { const b = this.g.nodes.get(m); const g = svg("g", {}, $("g1"));
+      svg("circle", { cx: b.x + 190, cy: b.y, r: 16, fill: C.fix, stroke: "#0d1324", "stroke-width": 3 }, g);
+      svg("text", { x: b.x + 190, y: b.y + 7, "text-anchor": "middle", fill: "#fff", "font-size": 20, "font-weight": 800 }, g).append("✕"); return g; });
+    this.legend = svg("g", {}, $("g1"));
+    svg("circle", { cx: 12, cy: 590, r: 14, fill: C.fix }, this.legend); svg("text", { x: 12, y: 597, "text-anchor": "middle", fill: "#fff", "font-size": 18, "font-weight": 800 }, this.legend).append("✕");
+    svg("text", { x: 36, y: 598, fill: C.soft, "font-size": 24 }, this.legend).append("stops building, found after the merge");
+    this.pulse = svg("circle", { r: 9, fill: C.fix }, $("g1"));
+    this.paths = [["loans", "stg_loans"], ["loans", "loans_snapshot"], ["loans_snapshot", "npa_classification"]].map(([a, b]) => this.g.wires.find((w) => w.from === a && w.to === b));
+  }, update(t, cue) {
+    const g = this.g; g.unpaint();
+    for (const n of g.nodes.values()) n.g.style.opacity = prog(t, .2 + n.depth * .35, .5);
+    for (const w of g.wires) { w.path.style.strokeDashoffset = w.len * (1 - prog(t, .5 + g.nodes.get(w.to).depth * .35, .6)); w.path.setAttribute("stroke", C.stroke); }
+    const c1 = cue[1], c2 = cue[2];
+    g.paint("loans", C.change, prog(t, c1, .4)); this.chip.style.opacity = prog(t, c1 + .2, .4);
+    // the break travels down the wires, then lands
+    const legs = [[this.paths[0], c2, c2 + .8], [this.paths[1], c2, c2 + .6], [this.paths[2], c2 + .6, c2 + 1.3]];
+    let shown = false;
+    for (const [w, a, b] of legs) if (t > a && t < b) { const pt = w.path.getPointAtLength(w.len * clamp((t - a) / (b - a))); this.pulse.setAttribute("cx", pt.x); this.pulse.setAttribute("cy", pt.y); shown = true; }
+    this.pulse.style.opacity = shown ? 1 : 0;
+    for (const w of this.paths) if (t > c2) w.path.setAttribute("stroke", C.fix);
+    g.paint("stg_loans", C.fix, prog(t, c2 + .8, .3)); g.paint("npa_classification", C.fix, prog(t, c2 + 1.3, .3));
+    this.badges[0].style.opacity = prog(t, c2 + 1.4, .4); this.badges[1].style.opacity = prog(t, c2 + .9, .4); this.legend.style.opacity = prog(t, c2 + 1.6, .5);
+    for (const m of this.down) if (!DATA.impact.broken.includes(m) && !m.startsWith("report") && !["loans_snapshot", "all_loans_history"].includes(m)) g.nodes.get(m).g.style.opacity = mix(1, .45, prog(t, c2 + 1.6, .6));
+  } };
+
+S.resolve = { chapter: "<b>02</b>How it reads SQL", init() {
+    const cols = ["loan_id", "customer_id", "product_code", "branch_code", "sanctioned_amt", "outstanding_amt", "interest_rate", "disbursed_on", "maturity_on", "status"];
+    $("r-loans-rows").innerHTML = cols.map((c) => `<div class="row">${c}</div>`).join("");
+    $("r-snap-rows").innerHTML = cols.map((c) => `<div class="row">${c}</div>`).join("");
+    const lines = [
+      `<span class="kw">with</span> latest <span class="kw">as</span> (`, `    <span class="kw">select</span> * <span class="kw">from</span> loans_snapshot`,
+      `    <span class="kw">where</span> <span class="tok" data-i="0">status</span> &lt;&gt; <span class="str">'CLOSED'</span>`, `)`, ``, `<span class="kw">select</span>`,
+      `    latest.<span class="tok" data-i="1">loan_id</span>,`, `    latest.<span class="tok" data-i="2">customer_id</span>,`, `    <span class="tok" data-i="3">outstanding_amt</span>,`,
+      `    coalesce(d.dpd, 0) <span class="kw">as</span> dpd,`, `    <span class="kw">case</span> ... <span class="kw">end as</span> asset_class`,
+      `<span class="kw">from</span> latest`, `<span class="kw">left join</span> days_past_due d`, `    <span class="kw">on</span> d.loan_id = latest.<span class="tok" data-i="4">loan_id</span>`];
+    $("r-code").innerHTML = lines.join("\n");
+    const stage = $("stage").getBoundingClientRect();
+    const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left - stage.left, y: r.top - stage.top, w: r.width, h: r.height }; };
+    const W = $("r-wires");
+    const snapRows = [...$("r-snap-rows").children], loanRows = [...$("r-loans-rows").children];
+    this.edges = loanRows.map((row, i) => { const a = box(row), b = box(snapRows[i]); const x1 = a.x + a.w, y = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2;
+      const p = svg("path", { d: `M${x1} ${y} C${x1 + 70} ${y}, ${x2 - 70} ${y2}, ${x2} ${y2}`, stroke: C.change, "stroke-width": 3, fill: "none" }, W); const len = p.getTotalLength(); p.style.strokeDasharray = len; return { p, len }; });
+    const clause = ["WHERE", "SELECT", "SELECT", "SELECT", "JOIN"], target = [9, 0, 1, 5, 0];
+    this.toks = [...document.querySelectorAll("#r-code .tok")].map((tok) => { const i = +tok.dataset.i, a = box(tok), b = box(snapRows[target[i]]);
+      const x1 = a.x - 6, y1 = a.y + a.h / 2, x2 = b.x + b.w, y2 = b.y + b.h / 2;
+      const p = svg("path", { d: `M${x1} ${y1} C${x1 - 120} ${y1}, ${x2 + 120} ${y2}, ${x2} ${y2}`, stroke: C.fix, "stroke-width": 3, fill: "none" }, W);
+      const len = p.getTotalLength(); p.style.strokeDasharray = len;
+      const pill = document.createElement("div"); pill.className = "pill"; pill.textContent = clause[i]; pill.style.background = C.fix;
+      pill.style.left = "1755px"; pill.style.top = a.y + 4 + "px"; $("s-resolve").appendChild(pill);
+      return { tok, p, len, pill, row: snapRows[target[i]] }; });
+    this.snapRows = snapRows;
+  }, update(t, cue) {
+    fade($("r-npa"), prog(t, .1)); fade($("r-snap"), prog(t, .3)); fade($("r-loans"), prog(t, .5));
+    const c1 = cue[1], c2 = cue[2];
+    this.snapRows.forEach((r) => (r.style.color = C.soft));
+    this.toks.forEach((k, i) => { const p = prog(t, c1 + i * .45, .45);
+      k.tok.style.background = rgba(C.fix, .35 * p); k.tok.style.color = p > .5 ? "#fff" : ""; k.p.style.strokeDashoffset = k.len * (1 - p); k.pill.style.opacity = p;
+      if (p > .9) k.row.style.color = "#ffc9c4"; });
+    fade($("r-tag-ref"), prog(t, c1 + .6));
+    this.edges.forEach((e, i) => (e.p.style.strokeDashoffset = e.len * (1 - prog(t, c2 + i * .07, .6))));
+    fade($("r-tag-edge"), prog(t, c2 + .5));
+  } };
+
+S.impact = { chapter: "<b>03</b>What breaks", init() {
+    this.g = makeGraph($("g2"), 190, 42, 60, 12);
+    const im = DATA.impact;
+    this.groups = [
+      { color: C.fix, label: "must fix", models: im.broken },
+      { color: C.carry, label: "passes through", models: im.pass_through },
+      { color: C.blocked, label: "blocked until fixed", models: im.blocked },
+      { color: C.report, label: "reports at risk", models: im.exposures.map((e) => "report:" + e) }];
+    $("i-chips").innerHTML = this.groups.map((g) => `<span class="chip"><i style="background:${g.color}"></i><b>${g.models.length}</b> ${g.label}</span>`).join("");
+    this.chips = [...$("i-chips").children];
+    $("i-sites").innerHTML = im.sites.map((s) => `<div class="site"><div class="where">${s.where}</div><pre class="old">- ${s.before}</pre><pre class="new">+ ${s.after}</pre></div>`).join("");
+    this.sites = [...$("i-sites").children];
+    this.cmd = "lineage-guard impact demo/banking loans.status --rename loan_status";
+  }, update(t, cue) {
+    const typed = Math.floor(clamp((t - .3) / 2.2) * this.cmd.length);
+    $("i-typed").textContent = this.cmd.slice(0, typed); $("i-cur").style.opacity = Math.floor(t * 2) % 2 ? .2 : 1;
+    const g = this.g; g.unpaint();
+    $("g2").style.opacity = mix(prog(t, .2), .22, prog(t, cue[4], .5));
+    g.paint("loans", C.change, prog(t, cue[1] - .4, .4));
+    const at = [cue[1], cue[2], cue[3], cue[3] + .6];
+    this.groups.forEach((grp, i) => { const p = prog(t, at[i], .5); for (const m of grp.models) g.paint(m, grp.color, p); fade(this.chips[i], p, 14); });
+    this.sites.forEach((s, i) => fade(s, prog(t, cue[4] + .2 + i * .5), 30));
+  } };
+
+S.check = { chapter: "<b>04</b>Pull request check", init() {
+    $("c-notes").innerHTML = DATA.impact.sites.slice().reverse().map((s) => `<div class="site"><div class="where" style="color:#ffc9c4">✕ ${s.where.replace(/:(\d+)$/, " · line $1")}</div><pre style="font-size:24px;color:var(--soft)">loans.status was renamed to loan_status</pre></div>`).join("");
+    this.notes = [...$("c-notes").children];
+  }, update(t, cue) {
+    fade($("c-diff"), prog(t, .1)); fade($("c-checks"), prog(t, .4));
+    const c1 = cue[1], c2 = cue[2], fixed = t > c2 + .6;
+    if (fixed) { $("c-icon").textContent = "✓"; $("c-icon").style.color = C.ok; $("c-status").textContent = "· Nothing is left broken"; $("c-status").style.color = "#bdf2d2"; $("c-icon").style.transform = ""; }
+    else if (t > c1 + 1.0) { $("c-icon").textContent = "✕"; $("c-icon").style.color = C.fix; $("c-status").textContent = "· 2 lines left broken"; $("c-status").style.color = "#ffc9c4"; $("c-icon").style.transform = ""; }
+    else { $("c-icon").textContent = "◌"; $("c-icon").style.color = C.carry; $("c-icon").style.transform = `rotate(${t * 360}deg)`; $("c-status").textContent = "· running"; $("c-status").style.color = C.soft; }
+    this.notes.forEach((n, i) => { const p = prog(t, c1 + 1.2 + i * .4) * (1 - prog(t, c2 + .6, .5)); fade(n, p, 20); });
+    fade($("c-commit"), prog(t, c2, .5), 10);
+  } };
+
+S.explorer = { chapter: "<b>05</b>Explorer", update(t, cue) {
+    fade($("e-frame"), prog(t, .1, .7));
+    $("e-img").style.transform = `scale(${mix(1, 1.12, clamp(t / 9))})`;
+    // the pointer clicks the column, then Rename (positions on the page as shown)
+    const path = [[1000, 900, 0], [1430, 305, 1.6], [1430, 305, 2.4], [1560, 345, 3.4], [1560, 345, 9]];
+    let x = path[0][0], y = path[0][1];
+    for (let i = 1; i < path.length; i++) { const [x0, y0, t0] = path[i - 1], [x1, y1, t1] = path[i]; if (t >= t0) { const p = ease(clamp((t - t0) / (t1 - t0))); x = mix(x0, x1, p); y = mix(y0, y1, p); } }
+    const cur = $("e-cursor"); cur.style.left = x + "px"; cur.style.top = y + "px"; cur.style.opacity = prog(t, .6, .4);
+    const r = $("e-ripple"); const ripples = [1.7, 3.5]; const k = ripples.find((a) => t > a && t < a + .6);
+    r.style.opacity = k ? 1 - (t - k) / .6 : 0; if (k) { const s = .3 + (t - k) * 1.6; r.style.left = x - 30 + "px"; r.style.top = y - 30 + "px"; r.style.transform = `scale(${s})`; }
+  } };
+
+S.judge = { chapter: "<b>06</b>The proof", init() {
+    const steps = [["⇄", "Drop or rename", "one column at a time"], ["▣", "DuckDB rebuilds", "every model that reads it"], ["✕", "Rejected models", "are the ground truth"], ["▤", "Every tool scored", "on the same changes"]];
+    $("j-steps").innerHTML = steps.map((s, i) => `${i ? '<div class="js-arrow" style="font-size:44px;color:var(--faint);padding:0 22px">→</div>' : ""}<div class="card js" style="position:relative;flex:1;padding:22px 24px;display:flex;gap:18px;align-items:center"><span style="font-size:46px;color:var(--change)">${s[0]}</span><div><div style="font-size:28px;font-weight:700">${s[1]}</div><div style="font-size:22px;color:var(--soft)">${s[2]}</div></div></div>`).join("");
+    this.steps = [...document.querySelectorAll("#j-steps .js")]; this.arrows = [...document.querySelectorAll("#j-steps .js-arrow")];
+    // one cell per change actually judged: 1,551 broke at least one model, 1,580 broke nothing
+    const total = 3131, breaking = 110 + 1289 + 152; let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const order = [...Array(total).keys()].map((i) => [rnd(), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    this.kind = new Array(total).fill(0); order.slice(0, breaking).forEach((i) => (this.kind[i] = 1));
+    this.total = total;
+    $("j-legend").innerHTML = `<span class="chip" style="font-size:22px"><i style="background:${C.fix}"></i>broke at least one model · 1,551</span><span class="chip" style="font-size:22px"><i style="background:${C.blocked}"></i>broke nothing · 1,580</span>`;
+    $("j-proj").innerHTML = `dbt-labs/jaffle-shop · <b style="color:var(--ink)">223</b><br>OHDSI/dbt-synthea · <b style="color:var(--ink)">2,624</b><br>banking demo · <b style="color:var(--ink)">284</b>`;
+  }, update(t, cue) {
+    this.steps.forEach((s, i) => fade(s, prog(t, .2 + i * .45, .5), 16)); this.arrows.forEach((a, i) => (a.style.opacity = prog(t, .45 + i * .45, .4)));
+    const shown = Math.floor(this.total * clamp((t - cue[1]) / Math.max(2.5, (cue[2] ?? cue[1] + 4) - cue[1] + .5)));
+    const ctx = $("j-grid").getContext("2d"); ctx.clearRect(0, 0, 1313, 403);
+    for (let i = 0; i < this.total; i++) { const x = (i % 101) * 13, y = Math.floor(i / 101) * 13;
+      ctx.fillStyle = i < shown ? (this.kind[i] ? C.fix : C.blocked) : "#1c2540"; ctx.beginPath(); ctx.roundRect(x, y, 11, 11, 2); ctx.fill(); }
+    $("j-num").textContent = shown.toLocaleString("en-US");
+    fade($("j-legend"), prog(t, cue[1] + .3)); fade($("j-count"), prog(t, cue[1])); $("j-proj").style.opacity = prog(t, cue[2] ?? 99);
+  } };
+
+S.results = { chapter: "<b>07</b>Results", init() {
+    const rows = [["Table-level lineage", .166], ["sqlglot lineage, best case", .420], ["sqlglot lineage, out of the box", .453], ["sqlglot lineage, direct readers", .583], ["Grep for the column name", .681], ["LineageGuard", 1.0]];
+    const el = $("res-chart"), L = 430, BW = 660, BH = 50, GAP = 30, top = 20;
+    for (const v of [0, .5, 1]) { const x = L + v * BW; svg("line", { x1: x, x2: x, y1: top - 6, y2: top + rows.length * (BH + GAP), stroke: v ? "#24304d" : "#3a4868", "stroke-width": 2 }, el);
+      svg("text", { x, y: top + rows.length * (BH + GAP) + 30, "text-anchor": "middle", fill: C.faint, "font-size": 20 }, el).append(v.toFixed(1)); }
+    this.bars = rows.map(([name, v], i) => { const y = top + i * (BH + GAP), ours = name === "LineageGuard";
+      const label = svg("text", { x: L - 20, y: y + BH / 2 + 8, "text-anchor": "end", fill: ours ? C.ink : C.soft, "font-size": ours ? 26 : 23, "font-weight": ours ? 700 : 400 }, el); label.append(name);
+      const r = svg("rect", { x: L, y, height: BH, width: 0, rx: 4, fill: ours ? C.change : "#4a5675" }, el);
+      const val = svg("text", { x: L, y: y + BH / 2 + 9, fill: C.ink, "font-size": ours ? 28 : 24, "font-weight": ours ? 800 : 600 }, el); val.append(v.toFixed(ours ? 3 : 2));
+      return { v, r, val, label, ours, i }; });
+    this.bw = BW; this.l = L;
+    $("res-tiles").innerHTML = [["609 / 609", "suggested rename fixes, applied, build again"], ["0", "false alarms on 1,335 harmless changes"]]
+      .map(([n, s]) => `<div class="card" style="position:relative;padding:28px 32px;margin-bottom:30px"><div style="font-size:64px;font-weight:800">${n}</div><div style="font-size:24px;color:var(--soft);margin-top:6px">${s}</div></div>`).join("");
+    this.tiles = [...$("res-tiles").children];
+  }, update(t, cue) {
+    for (const b of this.bars) { const start = b.ours ? cue[1] : .4 + b.i * .25, p = prog(t, start, b.ours ? 1.1 : .7);
+      b.r.setAttribute("width", Math.max(0, this.bw * b.v * p)); b.val.setAttribute("x", this.l + this.bw * b.v * p + 12); b.val.style.opacity = p > .95 ? 1 : 0; b.label.style.opacity = b.ours ? prog(t, cue[1] - .3, .4) : prog(t, start - .1, .3); }
+    this.tiles.forEach((el, i) => fade(el, prog(t, cue[2] + i * .5)));
+  } };
+
+S.speed = { chapter: "<b>08</b>Speed", init() {
+    const w = $("sp-watch"); svg("circle", { cx: 80, cy: 86, r: 62, fill: "none", stroke: "#33405e", "stroke-width": 8 }, w); svg("rect", { x: 70, y: 6, width: 20, height: 14, rx: 3, fill: "#33405e" }, w);
+    this.hand = svg("line", { x1: 80, y1: 86, x2: 80, y2: 38, stroke: C.change, "stroke-width": 7, "stroke-linecap": "round" }, w);
+    const rows = [["1,000 columns", .1], ["10,000 columns", .7], ["100,000 columns", 7.9]], el = $("sp-chart"), L = 210, BW = 380;
+    this.bars = rows.map(([name, s], i) => { const y = 30 + i * 110;
+      svg("text", { x: L - 18, y: y + 38, "text-anchor": "end", fill: C.soft, "font-size": 24 }, el).append(name);
+      const r = svg("rect", { x: L, y, height: 56, width: 0, rx: 4, fill: i === 2 ? C.change : "#4a5675" }, el);
+      const v = svg("text", { x: L, y: y + 38, fill: C.ink, "font-size": 26, "font-weight": 700 }, el); v.append(`${s} s`); return { r, v, s, i }; });
+    this.bw = BW; this.l = L;
+  }, update(t, cue) {
+    fade($("sp-a"), prog(t, .1)); const p = prog(t, .4, 1.4);
+    $("sp-ms").textContent = `${(0.24 * p).toFixed(2)} ms`; this.hand.setAttribute("transform", `rotate(${t * 220} 80 86)`);
+    fade($("sp-b"), prog(t, cue[1] - .3));
+    for (const b of this.bars) { const q = prog(t, cue[1] + b.i * .4, .8), w = this.bw * b.s / 7.9 * q;
+      b.r.setAttribute("width", Math.max(w, 0)); b.v.setAttribute("x", this.l + Math.max(w, 0) + 12); b.v.style.opacity = q > .9 ? 1 : 0; }
+  } };
+
+S.outro = { chapter: "<b>09</b>Honest limits", init() {
+    const card = (title, color, items) => `<div class="card" style="position:relative;flex:1;padding:30px 36px"><div style="font-size:32px;font-weight:700;color:${color};margin-bottom:18px">${title}</div>${items.map((i) => `<div style="font-size:28px;line-height:1.9;color:var(--ink)">· ${i}</div>`).join("")}</div>`;
+    $("o-cards").innerHTML = card("It measures", "#7fd6e8", ["which models stop building", "outputs that change silently", "whether its own fixes build"]) +
+      card("It does not measure", "#ffb3ab", ["whether the numbers are right", "type or logic changes", "SQL dialects other than DuckDB"]);
+    this.cards = [...$("o-cards").children];
+  }, update(t, cue) {
+    const out = prog(t, cue[1] - .2, .5);
+    this.cards.forEach((c, i) => fade(c, prog(t, .2 + i * .4) * (1 - out)));
+    fade($("o-end"), prog(t, cue[1] + .2, .8));
+  } };
+
+// ---------- the timeline ----------
+const scenes = TIMELINE.scenes.map((s) => ({ ...s, el: $("s-" + s.id), def: S[s.id] }));
+const captionWords = []; let captionKey = null;
+
+function render(T) {
+  let current = scenes[0];
+  for (const s of scenes) {
+    const t = T - s.start, inside = T >= s.start && T < s.start + s.dur;
+    if (inside) current = s;
+    const o = Math.min(prog(t, -.25, .5), 1 - prog(t, s.dur - .25, .5));
+    s.el.style.opacity = o; s.el.style.visibility = o > 0 ? "visible" : "hidden";
+    if (o > 0) s.def.update(t, s.cues.map((c) => c.t));
+  }
+  $("chapter").innerHTML = current.def.chapter;
+  const ending = current.id === "outro" && T - current.start > current.cues[1].t - .2;
+  $("chapter").style.opacity = current.def.chapter && !ending ? 1 : 0;
+  // the caption: the sentence being spoken, each word lighting up as it is said
+  const t = T - current.start;
+  const cue = [...current.cues].reverse().find((c) => t >= c.t - .15) ;
+  const cap = $("caption");
+  if (!cue || t > cue.t + cue.dur + .5 && cue === current.cues[current.cues.length - 1]) { cap.style.opacity = 0; }
+  else {
+    const key = current.id + cue.t;
+    if (key !== captionKey) { captionKey = key; cap.innerHTML = cue.text.split(" ").map((w) => `<span>${w}</span>`).join(" "); }
+    const spans = cap.children, total = cue.text.length; let acc = 0; const said = clamp((t - cue.t) / cue.dur) * total;
+    for (const s of spans) { acc += s.textContent.length + 1; s.className = acc - 1 <= said + 2 ? "said" : ""; }
+    cap.style.opacity = 1;
+  }
+  $("bar").style.width = (T / TIMELINE.total) * 1920 + "px";
+}
+
+window.render = render;
+window.TOTAL = TIMELINE.total;
+document.fonts.ready.then(() => {
+  for (const s of scenes) { s.el.style.opacity = 1; s.def.init && s.def.init(); s.el.style.opacity = 0; }
+  render(0);
+  window.ready = true;
+  if (location.search.includes("capture")) return;
+  // playing in a browser: scale to the window, follow the narration's clock
+  const fit = () => { const k = Math.min(innerWidth / 1920, innerHeight / 1080); const st = $("stage"); st.style.transform = `scale(${k})`; st.style.left = (innerWidth - 1920 * k) / 2 + "px"; st.style.top = (innerHeight - 1080 * k) / 2 + "px"; };
+  fit(); addEventListener("resize", fit);
+  const audio = $("voice"), play = $("play"); play.style.display = "flex";
+  let t0 = null;
+  const now = () => (audio.src && !audio.error && audio.duration ? audio.currentTime : (performance.now() - t0) / 1000);
+  const loop = () => { const T = now(); render(Math.min(T, TIMELINE.total - .01)); if (T < TIMELINE.total) requestAnimationFrame(loop); else play.style.display = "flex"; };
+  play.onclick = () => { play.style.display = "none"; t0 = performance.now(); audio.currentTime = 0; audio.play().catch(() => {}); requestAnimationFrame(loop); };
+});
+</script>
+</body>
+</html>
