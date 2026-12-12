@@ -187,6 +187,25 @@ def test_unparseable_sql_raises(catalog):
         resolve("m", "select from where (", catalog)
 
 
+def test_unknown_names_in_having_qualify_and_order_by_are_problems_unless_they_are_aliases():
+    catalog = Catalog("duckdb")
+    catalog.add("t", ["id", "amount"])
+
+    fine = resolve("m", """
+        select id, sum(amount) as total, row_number() over (order by id) as rn
+        from t group by id having total > 5 qualify rn = 1 order by total
+    """, catalog)
+    assert fine.unresolved == []
+
+    for clause in ("having max(gone) > 5", "qualify row_number() over (partition by gone order by id) = 1", "order by gone"):
+        stale = resolve("m", f"select id from t group by id {clause}", catalog)
+        assert [p.name for p in stale.unresolved] == ["gone"], clause
+
+    catalog.add("limits", ["ceiling"])
+    correlated = "select ceiling from limits where exists (select 1 from t group by id having max(amount) > ceiling)"
+    assert resolve("m", correlated, catalog).unresolved == []
+
+
 def test_names_listed_under_a_star_must_be_carried_by_it():
     catalog = Catalog("duckdb")
     catalog.add("a", ["id", "x"])

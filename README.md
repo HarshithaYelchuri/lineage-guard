@@ -32,6 +32,32 @@ REPORTS AT RISK (3)
 
 The answer is worked out from the SQL alone. Nothing is executed, and no model is asked to guess.
 
+The same question, asked of a pull request: compare the project before and after, and fail if
+the change leaves a reader behind.
+
+```
+$ lineage-guard check main-copy/demo/banking demo/banking
+
+2 column changes detected
+  loans.outstanding_amt renamed to outstanding_amount
+  products.product_code renamed to product_id
+
+STILL BROKEN (3)
+  models/loan_exposure.sql:10:24  products.product_code was renamed to product_id; rewrite this USING join with ON
+      - join products p using (product_code)
+  models/npa_classification.sql:9:5  loans.outstanding_amt was renamed to outstanding_amount
+      - outstanding_amt,
+      + outstanding_amount AS outstanding_amt,
+  models/stg_loans.sql:7:5  loans.outstanding_amt was renamed to outstanding_amount
+      - outstanding_amt as balance,
+      + outstanding_amount as balance,
+
+$ echo $?
+1
+```
+
+Fix those three lines and it prints `Nothing is left broken.` and exits 0.
+
 ## How it works
 
 ```mermaid
@@ -60,6 +86,12 @@ A proposed change is then walked through the graph:
 
 `UNION` is positional, so it gets its own rule: a drop under a star breaks the union unless every
 branch loses the same column, and a rename matters only in the branch that names the output.
+
+**The pull request check** works the other way round, on purpose. It resolves the new version
+of the project from scratch and reports every name that no longer binds to anything, so its
+verdict does not rest on the walk above. The old version is used only to explain each finding:
+which rename or drop caused it, and what the edit is. Trouble that was already there before the
+change is not reported.
 
 sqlglot does the parsing and attaches each column to a table alias. The Refs, the star tracking
 across CTEs, subqueries and files, the propagation rules and the benchmark are this project's code.
@@ -176,7 +208,18 @@ uv sync
 uv run lineage-guard build  demo/banking
 uv run lineage-guard impact demo/banking loans.outstanding_amt --rename outstanding_amount
 uv run lineage-guard impact demo/banking loans.status            # a drop
+uv run lineage-guard check  path/to/base/project path/to/changed/project
 uv run pytest
+```
+
+In GitHub Actions, check the base branch out next to the pull request and add `--github` to get
+an annotation on each line. `.github/workflows/ci.yml` does this for the demo warehouse:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: actions/checkout@v4
+  with: { ref: "${{ github.base_ref }}", path: .base }
+- run: uv run lineage-guard check .base/demo/banking demo/banking --github
 ```
 
 A project is a directory with `sources.sql` (the raw tables as `CREATE TABLE`), `models/*.sql`
@@ -208,8 +251,9 @@ src/lineage_guard/
   resolver.py   bind written column names; track what each star carries
   graph.py      resolve a project parents first; index Refs and Edges
   impact.py     break propagation
+  diff.py       the pull request check: what changed between two versions, what is left broken
   loaders.py    plain SQL directory, dbt manifest
-  cli.py        build, impact, bench, scale
+  cli.py        build, impact, check, bench, scale
   bench/        DuckDB judge, baseline strategies, runner, generated projects
 demo/banking/   fictional loan-risk warehouse
 docs/           design documents
@@ -217,6 +261,6 @@ docs/           design documents
 
 ## Not built yet
 
-- A pull request check (base against head) and a GitHub Action.
+- The pull request check for dbt projects. It reads plain SQL projects today; dbt projects work with `bench` only.
 - A web explorer and an API.
 - Type-change and logic-change advisories.

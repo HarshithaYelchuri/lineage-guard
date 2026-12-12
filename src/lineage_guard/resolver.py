@@ -123,6 +123,7 @@ class _Out:
 
 
 _NOT_A_RELATION = object()
+_MAY_NAME_AN_ALIAS = (Clause.HAVING, Clause.QUALIFY, Clause.ORDER_BY)
 
 
 def resolve(model: str, sql: str, catalog: Catalog) -> Resolution:
@@ -220,7 +221,7 @@ class _Walk:
                     self._relation(source)
             self.outs[id(scope)] = self._outputs(scope)
             self._bind(scope)
-        self._bind_names_sqlglot_rewrote({id(s.expression): s for s in scopes})
+        self._bind_names_sqlglot_left_alone({id(s.expression): s for s in scopes})
 
         outs = self.outs[id(root)]
         columns: list[str] | None = None
@@ -414,20 +415,34 @@ class _Walk:
             for found in guesses:
                 self._refs_for(w, found)
 
-    def _bind_names_sqlglot_rewrote(self, scope_of: dict[int, Scope]) -> None:
-        """USING columns and `* EXCLUDE (x)` names are gone from the tree after qualify. Bind them by name."""
+    def _bind_names_sqlglot_left_alone(self, scope_of: dict[int, Scope]) -> None:
+        """Bind by name what the pass above never saw: USING columns and `* EXCLUDE (x)` names, which
+        are gone from the tree after qualify, and bare names in HAVING, QUALIFY and ORDER BY, which
+        sqlglot skips because they may be select aliases."""
         for w in self.written.values():
             scope = scope_of.get(w.select)
             if w.start in self.bound or scope is None:
                 continue
-            missing = w.in_star
-            for alias in [w.qualifier] if w.qualifier else list(scope.sources):
-                found = self._lookup(scope, alias, w.name)
-                missing = missing and found is None
-                if isinstance(found, _Out):
-                    self._refs_for(w, found)
-            if missing:
+            found = [self._lookup(scope, alias, w.name) for alias in ([w.qualifier] if w.qualifier else scope.sources)]
+            for out in found:
+                if isinstance(out, _Out):
+                    self._refs_for(w, out)
+            if any(out is not None for out in found):
+                continue
+            if w.in_star:
                 self._problem(w, f"{w.name} is not a column of the star it is listed under")
+            elif w.clause in _MAY_NAME_AN_ALIAS and not self._alias_or_outer_column(scope, w.name):
+                self._problem(w, f"{w.name} is not a column of any table read here")
+
+    def _alias_or_outer_column(self, scope: Scope, name: str) -> bool:
+        if name in (n.lower() for n in scope.expression.named_selects):
+            return True
+        at = scope.parent
+        while at is not None:  # a correlated subquery may be reading the query around it
+            if any(self._lookup(at, alias, name) is not None for alias in at.sources):
+                return True
+            at = at.parent
+        return False
 
     def _refs_for(self, w: _Written, found: _Out) -> None:
         for (rel, col), role in found.carried.items():

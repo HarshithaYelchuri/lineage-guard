@@ -98,6 +98,7 @@ def _bench(args: argparse.Namespace) -> int:
     judge = Judge(load(), open_dbt(project, args.dbt[1]) if args.dbt else open_sql_dir(args.project))
     best_case = s.SqlglotLineage(project, full_catalog=True)
     strategies = {
+        "Re-resolve after the change (what `check` does)": s.reresolve(graph),
         "Grep": s.grep(graph),
         "Table-level": s.table_level(graph),
         "sqlglot lineage, out of the box": s.SqlglotLineage(project, full_catalog=False),

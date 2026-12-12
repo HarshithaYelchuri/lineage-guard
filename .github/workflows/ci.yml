@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run pytest -q
+
+  # The tool checking a pull request against its own demo warehouse:
+  # rename a column in demo/banking without fixing its readers and this job fails,
+  # with an annotation on each line that needs an edit.
+  lineage:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          path: .base
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run lineage-guard check .base/demo/banking demo/banking --github

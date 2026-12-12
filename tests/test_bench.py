@@ -27,11 +27,13 @@ def test_analysis_agrees_with_duckdb_on_every_column_of_the_demo():
     project = load_sql_dir(DEMO)
     graph = build(project)
     judge = Judge(load_sql_dir(DEMO), open_sql_dir(DEMO))
-    results = run("demo", graph, judge, {"Table-level": s.table_level(graph), "Grep": s.grep(graph)})
+    results = run("demo", graph, judge, {"Table-level": s.table_level(graph), "Grep": s.grep(graph),
+                                         "Re-resolve": s.reresolve(graph)})
 
     assert judge.unbuildable == {}
     assert results.disagreements == []
     assert results.rows[OURS].exact_match == 1.0
+    assert results.rows["Re-resolve"].exact_match == 1.0  # the method behind `check` reaches the same verdicts
     assert results.pass_through.exact_match == 1.0
     assert results.renames_fixed == results.renames_to_fix > 50  # every fix list, applied, makes the project build
     # the baselines must be worse, or the demo is too easy to show anything

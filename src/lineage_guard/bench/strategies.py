@@ -8,13 +8,14 @@ from collections.abc import Callable
 
 import sqlglot
 from sqlglot import exp
+from sqlglot.errors import SqlglotError
 from sqlglot.lineage import lineage
 from sqlglot.optimizer.qualify import qualify
 
-from ..graph import LineageGraph
+from ..graph import LineageGraph, parents_first
 from ..impact import analyze
 from ..model import Change, Clause, Project, Ref
-from ..resolver import Catalog
+from ..resolver import Catalog, resolve
 
 Strategy = Callable[[Change], set[str]]
 
@@ -41,6 +42,39 @@ def column_graph(graph: LineageGraph, count_possible: bool = False) -> Strategy:
     def predict(change: Change) -> set[str]:
         report = analyze(graph, change)
         return set(report.broken) | (set(report.possibly_broken) if count_possible else set())
+
+    return predict
+
+
+def reresolve(graph: LineageGraph) -> Strategy:
+    """What `check` relies on: make the change in the catalog, resolve the readers again, and
+    report the models where a name stops binding. The refs and edges `impact` walks play no part."""
+    project = graph.project
+    order = [m for m in parents_first(project) if not m.opaque]
+
+    def predict(change: Change) -> set[str]:
+        catalog = Catalog(project.dialect)
+        for relation in project.relations.values():
+            catalog.add(relation.name, relation.columns)
+        kept = [c for c in catalog.columns[change.relation] or [] if change.is_rename or c != change.column]
+        catalog.add(change.relation, [change.new_name if c == change.column else c for c in kept])
+
+        changed = {change.relation}
+        broken: set[str] = set()
+        for model in order:
+            if changed.isdisjoint(model.parents):
+                continue  # every parent looks as it did, so this model resolves as it did
+            try:
+                found = resolve(model.name, model.sql, catalog)
+            except (SqlglotError, RecursionError):
+                broken.add(model.name)  # readable before the change, not after; its readers see it as it was
+                continue
+            if len(found.unresolved) > len(model.unresolved):
+                broken.add(model.name)
+            if found.columns != model.columns:  # a star passed the change on
+                catalog.add(model.name, found.columns)
+                changed.add(model.name)
+        return broken
 
     return predict
 
