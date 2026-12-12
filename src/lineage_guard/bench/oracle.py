@@ -94,8 +94,11 @@ class Judge:
         changed = {target}  # relations whose table now shows the change
         broken: set[str] = set()
         carried: set[str] = set()
-        downstream = self._downstream(target)
-        for model in downstream:
+        rebuilt: list[str] = []
+        for model in self._downstream(target):
+            if not changed.intersection(self.parents[model]):
+                continue  # every parent's table is as it was, so this model builds exactly as before
+            rebuilt.append(model)
             try:
                 con.execute(f"create or replace table {_q(model)} as {self.sql[model]}")
             except duckdb.Error:
@@ -110,9 +113,12 @@ class Judge:
                 if column not in after:
                     changed.add(model)
 
-        for name in (target, *downstream):  # undo
-            con.execute(f'create or replace table {_q(name)} as select * from {_BASE}."{name}"')
+        self._restore(target, *rebuilt)
         return Verdict(broken, carried)
+
+    def _restore(self, *names: str) -> None:
+        for name in names:
+            self.con.execute(f'create or replace table {_q(name)} as select * from {_BASE}."{name}"')
 
     def still_failing(self, change: Change, edited_sql: dict[str, str]) -> set[str]:
         """Apply a rename, rebuild downstream models with the given edits, and return those that still fail.
@@ -121,15 +127,21 @@ class Judge:
         """
         con = self.con
         con.execute(f'alter table {_q(change.relation)} rename column "{change.column}" to "{change.new_name}"')
-        downstream = self._downstream(change.relation)
+        changed = {change.relation}
         failing: set[str] = set()
-        for model in downstream:
+        rebuilt: list[str] = []
+        for model in self._downstream(change.relation):
+            if not changed.intersection(self.parents[model]):
+                continue
+            rebuilt.append(model)
             try:
                 con.execute(f"create or replace table {_q(model)} as {edited_sql.get(model, self.sql[model])}")
             except duckdb.Error:
                 failing.add(model)
-        for name in (change.relation, *downstream):
-            con.execute(f'create or replace table {_q(name)} as select * from {_BASE}."{name}"')
+                continue
+            if self._columns(_q(model)) != self.columns[model]:
+                changed.add(model)
+        self._restore(change.relation, *rebuilt)
         return failing
 
     def _heal(self, model: str, column: str, marker: str, kind: str, changed: set[str], drop_marker: bool) -> bool:
