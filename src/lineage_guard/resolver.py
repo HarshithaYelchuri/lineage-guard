@@ -361,6 +361,8 @@ class _Walk:
             line, column = self._position(at)
             reason = f"set operation branches have {len(left)} and {len(right)} columns"
             self.unresolved.append(Problem(self.model, "", line, column, at, at, reason, Clause.SET_OP))
+            self.blind[id(scope)] = set()
+            return None  # what it emits is anyone's guess until it is fixed, so its readers are not judged
         outs: list[_Out] = []
         for i, first in enumerate(left):
             other = next((o for o in right if o.name == first.name), None) if by_name else (right[i] if i < len(right) else None)

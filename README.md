@@ -124,7 +124,8 @@ Every strategy sees the same changes:
 | sqlglot lineage, out of the box | Models with an output column that `sqlglot.lineage()` traces to the changed column, knowing only source table schemas |
 | sqlglot lineage, best case | The same, but handed every model's columns as worked out by LineageGuard |
 | sqlglot lineage, best case, direct readers only | A kinder reading of the same lineage: only models that read the changed column itself |
-| Column graph (ours) | Models with a must-fix site |
+| Column graph (ours) | Models with a must-fix site. This is what `impact` reports |
+| Re-resolve (ours) | Models where a name stops binding once the change is made and the readers are resolved again. This is what `check` relies on |
 
 ### Results
 
@@ -138,6 +139,12 @@ Measured on 2026-12-12 with DuckDB 2.0.1 and sqlglot 30.40.0. Each cell is F1 fo
 | sqlglot lineage, best case | 0.584 | 0.420 | 0.543 |
 | sqlglot lineage, best case, direct readers only | 0.711 | 0.583 | 0.688 |
 | **Column graph (ours)** | **1.000** | **1.000** | **1.000** |
+| **Re-resolve (ours)** | **1.000** | **1.000** | **1.000** |
+
+The two methods of this project share the resolver but not the rules for following a change, so
+each is a check on the other. The first run of the second one scored 0.994 on the banking demo
+and 0.998 on dbt-synthea; the judge had found names in `QUALIFY` going unreported, and readers
+of a broken `UNION` being blamed for it. Both are fixed and covered by tests.
 
 The two public projects were written by other people. The banking demo was written for this project.
 
@@ -167,7 +174,7 @@ Precision and recall on the largest project, dbt-synthea:
 | Pass-through list against models that still build with changed columns (F1) | 1.000 | 1.000 | 1.000 |
 | Renames where applying every suggested edit makes the project build again | 55 of 55 | 609 of 609 | 68 of 68 |
 | Renames with a site that needs a hand edit (a `USING` join) | 0 | 0 | 3 |
-| What-if latency, p95 | 0.18 ms | 0.23 ms | 0.20 ms |
+| What-if latency, p95 | 0.19 ms | 0.24 ms | 0.21 ms |
 
 A score of 1.000 means the analysis and DuckDB agreed on all 3,131 changes tried here. It does not mean the analysis is always right; see the limits below.
 
@@ -266,11 +273,11 @@ src/lineage_guard/
   cli.py        build, impact, check, serve, bench, scale
   bench/        DuckDB judge, baseline strategies, runner, generated projects
 demo/banking/   fictional loan-risk warehouse
-docs/           design documents
+docs/           design documents, written before the code. Where they differ, the code and this file are current
 ```
 
 ## Not built yet
 
 - The pull request check for dbt projects. It reads plain SQL projects today; dbt projects work with `bench` only.
-- A hosted copy of the explorer. It runs locally today.
+- A hosted copy of the explorer. It runs locally today. On any Python host: `pip install ".[web]"`, then `lineage-guard serve demo/banking --host 0.0.0.0 --port $PORT`.
 - Type-change and logic-change advisories.

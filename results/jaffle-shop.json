@@ -1,5 +1,5 @@
 {
-  "project": "dbt-labs/jaffle-shop",
+  "project": "jaffle-shop",
   "models": 13,
   "unbuildable": 0,
   "mutations": 223,
@@ -15,6 +15,15 @@
   },
   "rows": {
     "Column graph (ours)": {
+      "mutations": 223,
+      "predicted": 122,
+      "true": 122,
+      "hits": 122,
+      "exact": 223,
+      "harmless": 113,
+      "false_alarms": 0
+    },
+    "Re-resolve after the change (what `check` does)": {
       "mutations": 223,
       "predicted": 122,
       "true": 122,
@@ -119,7 +128,7 @@
   "renames_by_hand": 0,
   "latency_ms": null,
   "disagreements": [],
-  "p50_ms": 0.10320002911612391,
-  "p95_ms": 0.1779200159944594,
-  "p99_ms": 0.27749402332119644
+  "p50_ms": 0.1078000059351325,
+  "p95_ms": 0.19252001075074077,
+  "p99_ms": 0.23001199821010232
 }

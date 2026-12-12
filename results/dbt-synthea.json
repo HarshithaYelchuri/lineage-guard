@@ -1,5 +1,5 @@
 {
-  "project": "OHDSI/dbt-synthea",
+  "project": "dbt-synthea",
   "models": 87,
   "unbuildable": 0,
   "mutations": 2624,
@@ -15,6 +15,15 @@
   },
   "rows": {
     "Column graph (ours)": {
+      "mutations": 2624,
+      "predicted": 1750,
+      "true": 1750,
+      "hits": 1750,
+      "exact": 2624,
+      "harmless": 1335,
+      "false_alarms": 0
+    },
+    "Re-resolve after the change (what `check` does)": {
       "mutations": 2624,
       "predicted": 1750,
       "true": 1750,
@@ -119,7 +128,7 @@
   "renames_by_hand": 0,
   "latency_ms": null,
   "disagreements": [],
-  "p50_ms": 0.059250014601275325,
-  "p95_ms": 0.2264999784529209,
-  "p99_ms": 0.33076397085096687
+  "p50_ms": 0.11595000978559256,
+  "p95_ms": 0.24289998691529036,
+  "p99_ms": 0.4389539797557518
 }

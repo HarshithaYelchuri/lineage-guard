@@ -1,5 +1,5 @@
 {
-  "project": "Banking demo (written for this project)",
+  "project": "banking-demo",
   "models": 15,
   "unbuildable": 0,
   "mutations": 284,
@@ -15,6 +15,15 @@
   },
   "rows": {
     "Column graph (ours)": {
+      "mutations": 284,
+      "predicted": 182,
+      "true": 182,
+      "hits": 182,
+      "exact": 284,
+      "harmless": 132,
+      "false_alarms": 0
+    },
+    "Re-resolve after the change (what `check` does)": {
       "mutations": 284,
       "predicted": 182,
       "true": 182,
@@ -119,7 +128,7 @@
   "renames_by_hand": 3,
   "latency_ms": null,
   "disagreements": [],
-  "p50_ms": 0.11500000255182385,
-  "p95_ms": 0.19767499179579318,
-  "p99_ms": 0.3188190289074555
+  "p50_ms": 0.1201499835588038,
+  "p95_ms": 0.21363995620049536,
+  "p99_ms": 0.37359601992648095
 }
