@@ -21,7 +21,7 @@ def build(project: Project, share_model_columns: bool = True) -> LineageGraph:
         if not relation.is_model:
             catalog.add(relation.name, relation.columns)
 
-    for model in _parents_first(project):
+    for model in parents_first(project):
         try:
             found = resolve(model.name, model.sql, catalog)
         except (SqlglotError, RecursionError) as error:
@@ -38,7 +38,7 @@ def build(project: Project, share_model_columns: bool = True) -> LineageGraph:
     return LineageGraph(project)
 
 
-def _parents_first(project: Project) -> list[Relation]:
+def parents_first(project: Project) -> list[Relation]:
     order: list[Relation] = []
     state: dict[str, int] = {}  # 1 = on the current path, 2 = done
 

@@ -16,7 +16,7 @@ from sqlglot.optimizer.qualify import qualify
 from sqlglot.optimizer.scope import Scope, build_scope
 from sqlglot.schema import Schema
 
-from .model import Clause, Confidence, Edge, Ref, StarRole
+from .model import Clause, Confidence, Edge, Problem, Ref, StarRole
 
 Col = tuple[str, str]  # (relation, column)
 
@@ -95,7 +95,7 @@ class Resolution:
     edges: list[Edge]
     parents: list[str]
     blind_stars: list[str]
-    unresolved: list[str]
+    unresolved: list[Problem]
 
 
 @dataclass
@@ -107,6 +107,7 @@ class _Written:
     clause: Clause
     bare: bool
     select: int  # id() of the enclosing Select
+    in_star: bool = False  # named in `* EXCLUDE (..)` or `* REPLACE (.. AS name)`: the star must carry it
 
 
 @dataclass
@@ -165,18 +166,29 @@ def _note_what_was_written(tree: exp.Expression):
 
     written: dict[int, _Written] = {}
 
-    def note(ident: exp.Expression, qualifier: str, select, clause: Clause, bare: bool) -> None:
+    def note(ident: exp.Expression, qualifier: str, select, clause: Clause, bare: bool, in_star: bool = False) -> None:
         if isinstance(ident, exp.Identifier) and "start" in ident.meta:
             start = ident.meta["start"]
-            written[start] = _Written(ident.name.lower(), qualifier, start, ident.meta["end"], clause, bare, id(select))
+            written[start] = _Written(ident.name.lower(), qualifier, start, ident.meta["end"], clause, bare, id(select), in_star)
 
     for col in tree.find_all(exp.Column):
         select, clause = _clause_of(col)
-        note(col.this, col.table.lower(), select, clause, col.parent is select and col.arg_key == "expressions")
+        if isinstance(col.parent, exp.Star):  # * EXCLUDE (name)
+            note(col.this, _star_qualifier(col.parent), select, clause, False, in_star=True)
+        else:
+            note(col.this, col.table.lower(), select, clause, col.parent is select and col.arg_key == "expressions")
+    for star in tree.find_all(exp.Star):  # * REPLACE (expression AS name)
+        for item in star.args.get("replace") or []:
+            if isinstance(item, exp.Alias):
+                note(item.args["alias"], _star_qualifier(star), star.find_ancestor(exp.Select), Clause.SELECT, False, in_star=True)
     for join in tree.find_all(exp.Join):  # USING (id) names a column on both sides
         for ident in join.args.get("using") or []:
             note(ident, "", join.find_ancestor(exp.Select), Clause.USING, False)
     return written, slots
+
+
+def _star_qualifier(star: exp.Star) -> str:
+    return star.parent.table.lower() if isinstance(star.parent, exp.Column) else ""
 
 
 def _clause_of(node: exp.Expression) -> tuple[exp.Select | None, Clause]:
@@ -196,7 +208,7 @@ class _Walk:
         self.refs: dict[tuple[int, str, str], Ref] = {}
         self.bound: set[int] = set()
         self.parents: list[str] = []
-        self.unresolved: list[str] = []
+        self.unresolved: list[Problem] = []
 
     def run(self, root: Scope | None) -> Resolution:
         if root is None:
@@ -343,6 +355,11 @@ class _Walk:
             self.blind[id(scope)] = set().union(*(self.blind.get(id(s), set()) for s in scope.set_operation_scopes))
             return None
         by_name = bool(expr.args.get("by_name"))
+        if not by_name and len(left) != len(right):
+            at = min((o.star_at for o in (*left, *right) if o.star_at >= 0), default=0)
+            line, column = self._position(at)
+            reason = f"set operation branches have {len(left)} and {len(right)} columns"
+            self.unresolved.append(Problem(self.model, "", line, column, at, at, reason, Clause.SET_OP))
         outs: list[_Out] = []
         for i, first in enumerate(left):
             other = next((o for o in right if o.name == first.name), None) if by_name else (right[i] if i < len(right) else None)
@@ -385,7 +402,7 @@ class _Walk:
             if col.table:
                 found = self._lookup(scope, col.table, w.name)
                 if found is None:
-                    self.unresolved.append(w.name)
+                    self._problem(w, f"{col.table}.{w.name} does not exist")
                 elif isinstance(found, _Out):
                     self._refs_for(w, found)
                 continue
@@ -393,7 +410,7 @@ class _Walk:
             guesses = [f for alias in scope.sources if isinstance(f := self._lookup(scope, alias, w.name), _Out)]
             guesses = [f for f in guesses if not f.certain]
             if not guesses:
-                self.unresolved.append(w.name)
+                self._problem(w, f"{w.name} is not a column of any table read here")
             for found in guesses:
                 self._refs_for(w, found)
 
@@ -403,18 +420,29 @@ class _Walk:
             scope = scope_of.get(w.select)
             if w.start in self.bound or scope is None:
                 continue
+            missing = w.in_star
             for alias in [w.qualifier] if w.qualifier else list(scope.sources):
-                if isinstance(found := self._lookup(scope, alias, w.name), _Out):
+                found = self._lookup(scope, alias, w.name)
+                missing = missing and found is None
+                if isinstance(found, _Out):
                     self._refs_for(w, found)
+            if missing:
+                self._problem(w, f"{w.name} is not a column of the star it is listed under")
 
     def _refs_for(self, w: _Written, found: _Out) -> None:
         for (rel, col), role in found.carried.items():
             if role in _CARRIES_NAME:
                 self._add_ref(w.start, w.end, rel, col, w.clause, w.bare, found.certain)
 
+    def _position(self, start: int) -> tuple[int, int]:
+        return self.sql.count("\n", 0, start) + 1, start - (self.sql.rfind("\n", 0, start) + 1) + 1
+
+    def _problem(self, w: _Written, reason: str) -> None:
+        line, column = self._position(w.start)
+        self.unresolved.append(Problem(self.model, w.name, line, column, w.start, w.end, reason, w.clause, w.bare))
+
     def _add_ref(self, start, end, rel, col, clause: Clause, bare: bool, certain: bool, peers=()) -> None:
-        line = self.sql.count("\n", 0, start) + 1
-        column = start - (self.sql.rfind("\n", 0, start) + 1) + 1
+        line, column = self._position(start)
         confidence = Confidence.CERTAIN if certain else Confidence.POSSIBLE
         ref = Ref(self.model, rel, col, clause, line, column, start, end, bare, confidence, peers)
         if clause is Clause.SET_OP:

@@ -1,4 +1,4 @@
-"""Command line: lineage-guard build | impact | bench | scale."""
+"""Command line: lineage-guard build | impact | check | bench | scale."""
 
 from __future__ import annotations
 
@@ -7,10 +7,11 @@ import json
 import sys
 from dataclasses import asdict
 
+from .diff import CheckResult, check
 from .graph import LineageGraph, build
 from .impact import analyze
 from .loaders import load_dbt, load_sql_dir
-from .model import Change, Confidence, ImpactReport, Project
+from .model import Change, Confidence, FixSite, ImpactReport, Project
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,6 +26,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("column", help="relation.column, for example loans.outstanding_amt")
     p.add_argument("--rename", metavar="NEW_NAME", help="rename the column instead of dropping it")
     p.add_argument("--json", action="store_true", help="print the report as JSON")
+
+    p = commands.add_parser("check", help="compare two versions of a project; exit 1 if the newer one leaves something broken")
+    p.add_argument("base", help="the project as it is on the main branch")
+    p.add_argument("head", help="the project with the proposed change")
+    p.add_argument("--github", action="store_true", help="also print GitHub Actions annotations")
 
     p = commands.add_parser("bench", help="score every strategy against DuckDB on every column change")
     p.add_argument("project", nargs="?", help="a plain SQL project directory")
@@ -50,6 +56,16 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"| {m['columns']:,} | {m['models']:,} | {m['refs']:,} | {m['build_s']:.1f} s "
                       f"| {m['p50_ms']:.2f} ms | {m['p95_ms']:.2f} ms | {m['p99_ms']:.2f} ms |", flush=True)
             return 0
+        if args.command == "check":
+            head = build(load_sql_dir(args.head))
+            result = check(build(load_sql_dir(args.base)), head)
+            print(_render_check(result, head))
+            if args.github:
+                for finding in result.findings:
+                    level = "error" if finding.confidence is Confidence.CERTAIN else "warning"
+                    where = f"file={args.head.rstrip('/')}/{finding.path}" + (f",line={finding.line},col={finding.col}" if finding.line else "")
+                    print(f"::{level} {where}::{finding.reason}")
+            return 1 if result.failed else 0
         graph = build(load_sql_dir(args.project))
         if args.command == "build":
             print(_summary(graph))
@@ -130,16 +146,7 @@ def _render(report: ImpactReport, graph: LineageGraph) -> str:
 
     for confidence, title in ((Confidence.CERTAIN, "MUST FIX"), (Confidence.POSSIBLE, "CHECK BY HAND")):
         sites = [s for s in report.must_fix if s.confidence is confidence]
-        rows = []
-        for site in sites:
-            where = f"{site.path or site.model}:{site.line}:{site.col}" if site.line else (site.path or site.model)
-            rows.append(f"{where}  {site.reason}")
-            if site.line:
-                sql = graph.project.relations[site.model].sql
-                rows.append(f"    - {_line(sql, site.line)}")
-                if site.suggestion:
-                    rows.append(f"    + {_line(sql[: site.start] + site.suggestion + sql[site.end + 1 :], site.line)}")
-        section(title, rows, len(sites))
+        section(title, _site_rows(sites, graph), len(sites))
     carried = "the new name" if change.is_rename else "one column fewer"
     section("PASSES THROUGH", [f"{model}.{column}  (its star now emits {carried})" for model, column in report.pass_through])
     section("BLOCKED UNTIL FIXED", report.blocked)
@@ -147,6 +154,33 @@ def _render(report: ImpactReport, graph: LineageGraph) -> str:
     if len(out) == 2:
         out.append("Nothing reads this column. Safe to change.")
     return "\n".join(out).rstrip()
+
+
+def _site_rows(sites: list[FixSite], graph: LineageGraph) -> list[str]:
+    rows = []
+    for site in sites:
+        where = f"{site.path or site.model}:{site.line}:{site.col}" if site.line else (site.path or site.model)
+        rows.append(f"{where}  {site.reason}")
+        if site.line:
+            sql = graph.project.relations[site.model].sql
+            rows.append(f"    - {_line(sql, site.line)}")
+            if site.suggestion:
+                rows.append(f"    + {_line(sql[: site.start] + site.suggestion + sql[site.end + 1 :], site.line)}")
+    return rows
+
+
+def _render_check(result: CheckResult, head: LineageGraph) -> str:
+    out = [f"{len(result.changes)} column change{'s' if len(result.changes) != 1 else ''} detected"]
+    for change in result.changes:
+        what = f"renamed to {change.new_name}" if change.is_rename else "dropped"
+        out.append(f"  {change.relation}.{change.column} {what}")
+    for confidence, title in ((Confidence.CERTAIN, "STILL BROKEN"), (Confidence.POSSIBLE, "CHECK BY HAND")):
+        sites = [f for f in result.findings if f.confidence is confidence]
+        if sites:
+            out.extend(["", f"{title} ({len(sites)})", *("  " + row for row in _site_rows(sites, head))])
+    if not result.findings:
+        out.extend(["", "Nothing is left broken."])
+    return "\n".join(out)
 
 
 def _line(sql: str, number: int) -> str:

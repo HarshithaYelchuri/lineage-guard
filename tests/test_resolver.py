@@ -170,7 +170,7 @@ def test_ambiguous_name_with_unknown_schema_binds_to_each_candidate(catalog):
 
 def test_name_that_binds_to_nothing_is_unresolved(catalog):
     res = resolve("m", "select l.no_such_column from loans l", catalog)
-    assert res.unresolved == ["no_such_column"]
+    assert [(p.name, p.line, p.col) for p in res.unresolved] == [("no_such_column", 1, 10)]
     assert res.refs == []
 
 
@@ -185,3 +185,24 @@ def test_relation_names_match_however_they_are_qualified():
 def test_unparseable_sql_raises(catalog):
     with pytest.raises(SqlglotError):
         resolve("m", "select from where (", catalog)
+
+
+def test_names_listed_under_a_star_must_be_carried_by_it():
+    catalog = Catalog("duckdb")
+    catalog.add("a", ["id", "x"])
+    catalog.add("b", ["id", "y"])
+
+    fine = resolve("m", "select a.* exclude (x), b.* replace (y + 1 as y) from a join b on a.id = b.id", catalog)
+    assert fine.unresolved == []
+    assert {(r.relation, r.column) for r in fine.refs} >= {("a", "x"), ("b", "y")}
+
+    stale = resolve("m", "select a.* exclude (y), b.* replace (1 as x) from a join b on a.id = b.id", catalog)
+    assert [(p.name, p.reason) for p in stale.unresolved] == [
+        ("y", "y is not a column of the star it is listed under"),
+        ("x", "x is not a column of the star it is listed under"),
+    ]
+
+
+def test_set_operation_with_uneven_branches_is_a_problem(catalog):
+    res = resolve("m", "select * from loans union all select * from customers", catalog)
+    assert [p.reason for p in res.unresolved] == ["set operation branches have 5 and 2 columns"]

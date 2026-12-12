@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 
 from lineage_guard.cli import main
-from lineage_guard.graph import _parents_first, build
+from lineage_guard.graph import parents_first, build
 from lineage_guard.loaders import load_sql_dir
 
 DEMO = Path(__file__).parent.parent / "demo" / "banking"
@@ -16,7 +16,7 @@ def test_every_model_builds_in_duckdb_with_the_columns_we_predict():
     build(project)
     con = duckdb.connect()
     con.execute((DEMO / "sources.sql").read_text())
-    for model in _parents_first(project):
+    for model in parents_first(project):
         con.execute(f"create table {model.name} as {model.sql}")
         actual = [row[0].lower() for row in con.execute(f"describe {model.name}").fetchall()]
         assert model.columns == actual, model.name

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import duckdb
 
-from ..graph import _parents_first
+from ..graph import parents_first
 from ..model import Change, Project
 
 _BASE = '"memory"."lg_base"'  # pristine copies of every table, to undo a change
@@ -56,7 +56,7 @@ class Judge:
         self.parents = {m.name: list(m.parents) for m in project.models}
         self.order: list[str] = []  # models DuckDB can build before any change, parents first
         self.unbuildable: dict[str, str] = {}
-        for model in _parents_first(project):
+        for model in parents_first(project):
             try:
                 con.execute(f"create or replace table {_q(model.name)} as {model.sql}")
                 self.order.append(model.name)

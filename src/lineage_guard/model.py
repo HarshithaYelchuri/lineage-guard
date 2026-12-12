@@ -61,6 +61,22 @@ class Edge:
     star: StarRole = StarRole.NONE
 
 
+@dataclass(frozen=True)
+class Problem:
+    """Something in a model that cannot build as written: a name that binds to nothing,
+    or a set operation whose branches have different numbers of columns."""
+
+    model: str
+    name: str  # the written name; empty for a set operation
+    line: int
+    col: int
+    start: int
+    end: int
+    reason: str
+    clause: Clause = Clause.OTHER
+    bare: bool = False  # as in Ref
+
+
 @dataclass
 class Relation:
     """A source table or a model. `columns` is None when they could not be worked out."""
@@ -73,7 +89,7 @@ class Relation:
     refs: list[Ref] = field(default_factory=list)
     edges: list[Edge] = field(default_factory=list)
     blind_stars: list[str] = field(default_factory=list)  # parents read through a star we could not expand
-    unresolved: list[str] = field(default_factory=list)  # written names that bind to nothing
+    unresolved: list[Problem] = field(default_factory=list)
     error: str | None = None  # set when the SQL could not be parsed; the model is then opaque
 
     @property
