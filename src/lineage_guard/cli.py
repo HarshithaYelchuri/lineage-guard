@@ -1,0 +1,93 @@
+"""Command line: lineage-guard build | impact."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from dataclasses import asdict
+
+from .graph import LineageGraph, build
+from .impact import analyze
+from .loaders import load_sql_dir
+from .model import Change, Confidence, ImpactReport
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="lineage-guard", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    p = commands.add_parser("build", help="resolve a project and summarise what was found")
+    p.add_argument("project", help="directory with sources.sql and models/")
+
+    p = commands.add_parser("impact", help="what breaks if a column is dropped or renamed")
+    p.add_argument("project")
+    p.add_argument("column", help="relation.column, for example loans.outstanding_amt")
+    p.add_argument("--rename", metavar="NEW_NAME", help="rename the column instead of dropping it")
+    p.add_argument("--json", action="store_true", help="print the report as JSON")
+
+    args = parser.parse_args(argv)
+    try:
+        graph = build(load_sql_dir(args.project))
+        if args.command == "build":
+            print(_summary(graph))
+        else:
+            relation, _, column = args.column.lower().rpartition(".")
+            report = analyze(graph, Change(relation, column, args.rename))
+            print(json.dumps(asdict(report), indent=2) if args.json else _render(report, graph))
+    except (ValueError, OSError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _summary(graph: LineageGraph) -> str:
+    project = graph.project
+    models = project.models
+    opaque = [m.name for m in models if m.opaque]
+    unresolved = sum(len(m.unresolved) for m in models)
+    lines = [
+        f"{len(project.relations) - len(models)} source tables, {len(models)} models, {len(project.exposures)} reports",
+        f"{sum(len(m.refs) for m in models)} column references, {sum(len(m.edges) for m in models)} lineage edges",
+        f"{len(models) - len(opaque)} of {len(models)} models parsed, {unresolved} names bound to nothing",
+    ]
+    lines += [f"  could not parse {name}: {project.relations[name].error}" for name in opaque]
+    return "\n".join(lines)
+
+
+def _render(report: ImpactReport, graph: LineageGraph) -> str:
+    change = report.change
+    target = f"{change.relation}.{change.column}"
+    out = [f"Rename {target} to {change.new_name}" if change.is_rename else f"Drop {target}", ""]
+
+    def section(title: str, rows: list[str], count: int | None = None) -> None:
+        if rows:
+            out.extend([f"{title} ({len(rows) if count is None else count})", *("  " + row for row in rows), ""])
+
+    for confidence, title in ((Confidence.CERTAIN, "MUST FIX"), (Confidence.POSSIBLE, "CHECK BY HAND")):
+        sites = [s for s in report.must_fix if s.confidence is confidence]
+        rows = []
+        for site in sites:
+            where = f"{site.path or site.model}:{site.line}:{site.col}" if site.line else (site.path or site.model)
+            rows.append(f"{where}  {site.reason}")
+            if site.line:
+                sql = graph.project.relations[site.model].sql
+                rows.append(f"    - {_line(sql, site.line)}")
+                if site.suggestion:
+                    rows.append(f"    + {_line(sql[: site.start] + site.suggestion + sql[site.end + 1 :], site.line)}")
+        section(title, rows, len(sites))
+    carried = "the new name" if change.is_rename else "one column fewer"
+    section("PASSES THROUGH", [f"{model}.{column}  (its star now emits {carried})" for model, column in report.pass_through])
+    section("BLOCKED UNTIL FIXED", report.blocked)
+    section("REPORTS AT RISK", report.exposures)
+    if len(out) == 2:
+        out.append("Nothing reads this column. Safe to change.")
+    return "\n".join(out).rstrip()
+
+
+def _line(sql: str, number: int) -> str:
+    return sql.splitlines()[number - 1].strip()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

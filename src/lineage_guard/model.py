@@ -116,7 +116,9 @@ class FixSite:
     clause: Clause
     confidence: Confidence
     reason: str
-    suggestion: str | None = None
+    suggestion: str | None = None  # text to put in place of sql[start:end + 1]
+    start: int = 0
+    end: int = 0
 
 
 @dataclass

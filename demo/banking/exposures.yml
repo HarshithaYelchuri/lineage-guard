@@ -1,0 +1,7 @@
+exposures:
+  - name: Regulatory capital report
+    depends_on: [risk_summary]
+  - name: NPA dashboard
+    depends_on: [npa_classification, provisions]
+  - name: Large exposure return
+    depends_on: [large_exposures]

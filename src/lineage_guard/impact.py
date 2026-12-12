@@ -69,9 +69,10 @@ def analyze(graph: LineageGraph, change: Change) -> ImpactReport:
 def _site(ref: Ref, change: Change, confidence: Confidence, path: str | None) -> FixSite:
     if ref.clause is Clause.SET_OP:
         return FixSite(ref.model, path, ref.line, ref.col, ref.clause, confidence,
-                       f"this star loses {ref.relation}.{ref.column}, so the UNION branches no longer line up")
+                       f"this star loses {ref.relation}.{ref.column}, so the UNION branches no longer line up",
+                       start=ref.start, end=ref.end)
     suggestion = None
     if change.is_rename:
         suggestion = f"{change.new_name} AS {ref.column}" if ref.bare else change.new_name
     return FixSite(ref.model, path, ref.line, ref.col, ref.clause, confidence,
-                   f"reads {ref.relation}.{ref.column} in {ref.clause}", suggestion)
+                   f"reads {ref.relation}.{ref.column} in {ref.clause}", suggestion, ref.start, ref.end)
